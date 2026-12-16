@@ -3,7 +3,7 @@
 ## [0.8.0] - 2026-12-11
 ### Fixed
 - **Opening a large session froze TraceDeck.** A cold open drained the session's whole `events.jsonl` synchronously, at ~40 ms per MB. Every client, the SSE heartbeats and `/healthz` stopped meanwhile: 140 s for a 3.55 GB session. An unscoped `/api/stream` was frozen for 227 s, and 393 of 1,176 `/healthz` probes failed.
-  - `readTailLines` now reads only the last `MAX_EVENTS` lines, backward, one 1 MB chunk per event-loop turn. The tailer resumes at the window's end, and the ring ends up holding exactly what a full drain would.
+  - `readTailLines` now reads only the last `MAX_EVENTS` lines, backward, one 1 MB chunk per event-loop turn. The tailer resumes at the window's end, and the ring ends up holding exactly what a full drain would. The tailer starts with the window's inode, so a file replaced during the load is re-read from its start.
   - Hydrate is async: one load per session, shared by every reader, yielding per 1 MB parsed.
   - Live arrivals and legacy files take the same path.
   - Replay suppression is per session, so one session's load cannot swallow another's live events.

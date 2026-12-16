@@ -54,8 +54,12 @@ export class FileTailer {
     private readonly maxLineBytes = MAX_LINE_BYTES,
     /** Byte to start reading from: the end of a window already read by readTailLines. */
     startOffset = 0,
+    /** That window's inode, so a file replaced since is re-read from byte 0
+     *  instead of from the old file's offset (Codex P2, PR #8). */
+    startIno: number | bigint | null = null,
   ) {
     this.offset = startOffset;
+    this.lastIno = startIno;
   }
 
   poll(): TailResult {
@@ -129,6 +133,8 @@ export interface TailWindow {
   /** Byte just past the last complete line: where a FileTailer resumes. An
    *  unterminated final line is left for that tailer. */
   end: number;
+  /** Inode of the file read; null when it was missing. */
+  ino: number | bigint | null;
 }
 
 /** The last `maxLines` complete lines of a file, read backward from EOF one
@@ -150,11 +156,12 @@ export async function readTailLines(
   try {
     fd = openSync(filePath, "r");
   } catch {
-    return { lines: [], end: 0 };
+    return { lines: [], end: 0, ino: null };
   }
   try {
     const out: Buffer[] = []; // complete lines, newest first
-    let pos = fstatSync(fd).size;
+    const { size, ino } = fstatSync(fd);
+    let pos = size;
     let end = -1; // byte after the last "\n" in the file
     // Bytes from `pos` to the start of the newest line not yet emitted. Unless
     // `seek` is set it ends with that line's "\n" terminator.
@@ -196,7 +203,7 @@ export async function readTailLines(
     }
     // Start of file: the bytes before the earliest "\n" are the first line.
     if (pos === 0 && !seek && out.length < maxLines && carry.length > 1) out.push(carry.subarray(0, carry.length - 1));
-    return { lines: out.reverse().map((b) => b.toString("utf8")), end: Math.max(end, 0) };
+    return { lines: out.reverse().map((b) => b.toString("utf8")), end: Math.max(end, 0), ino };
   } finally {
     closeSync(fd);
   }

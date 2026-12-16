@@ -284,7 +284,7 @@ export class SessionRegistry extends EventEmitter {
         const eventsPath = path.join(state.dir, "events.jsonl");
         const window = await readTailLines(eventsPath, MAX_EVENTS);
         state.tracecapTailers = {
-          events: new FileTailer(eventsPath, undefined, undefined, window.end),
+          events: new FileTailer(eventsPath, undefined, undefined, window.end, window.ino),
           stream: new FileTailer(path.join(state.dir, "eventstream.jsonl")),
         };
         state.streamLineNo = 0;

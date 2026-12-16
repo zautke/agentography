@@ -4,7 +4,7 @@
 // (fix-wave-plan.md: cold-connect backlog must be bounded to the same window,
 // not fullHistory) — since fullHistory() just returns state.history, bounding
 // the underlying array bounds cold-connect replay for free.
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -392,6 +392,26 @@ describe("SessionRegistry — non-blocking hydrate (tolerance sweep 2026-12-11)"
     const loading = registry.fullHistory("tracecap", "big");
     await new Promise((r) => setImmediate(r));
     appendFileSync(path.join(traceDir, "big", "events.jsonl"), line("big", MAX_EVENTS * 2 + 1) + "\n");
+    await loading;
+    expect(seen).toEqual([MAX_EVENTS * 2 + 1]);
+  });
+
+  it("reads a file replaced while it loads from its start, not the old file's offset (Codex P2, PR #8)", async () => {
+    const seen: number[] = [];
+    registry.on("event", (e: { sessionId: string; seq: number }) => {
+      if (e.sessionId === "big") seen.push(e.seq);
+    });
+    const eventsPath = path.join(traceDir, "big", "events.jsonl");
+    const state = (registry as unknown as { sessions: Map<string, { tracecapTailers?: unknown }> }).sessions.get("tracecap:big");
+    const before = state?.tracecapTailers;
+    const loading = registry.fullHistory("tracecap", "big");
+    // The handoff: the window is read and its file closed (Windows refuses to
+    // replace an open file), the tailer is built, the window is still parsing.
+    while (state?.tracecapTailers === before) await new Promise((r) => setImmediate(r));
+    // A new inode, longer than the window's end, whose first line is new.
+    const lines = Array.from({ length: MAX_EVENTS * 2 }, (_, i) => line("big", i === 0 ? MAX_EVENTS * 2 + 1 : i + 1));
+    writeFileSync(`${eventsPath}.next`, lines.join("\n") + "\n");
+    renameSync(`${eventsPath}.next`, eventsPath);
     await loading;
     expect(seen).toEqual([MAX_EVENTS * 2 + 1]);
   });

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync, appendFileSync, openSync, ftruncateSync, closeSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, appendFileSync, openSync, ftruncateSync, closeSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -158,7 +158,7 @@ describe("readTailLines", () => {
     writeFileSync(filePath, text);
     for (const chunk of [1, 2, 3, 5, 7, 16, 64, 1024]) {
       for (const maxLines of [1, 2, 3, 6, 100]) {
-        expect(await readTailLines(filePath, maxLines, chunk), `chunk ${chunk} max ${maxLines}`).toEqual(naive(text, maxLines));
+        expect(await readTailLines(filePath, maxLines, chunk), `chunk ${chunk} max ${maxLines}`).toMatchObject(naive(text, maxLines));
       }
     }
   });
@@ -166,7 +166,7 @@ describe("readTailLines", () => {
   it("handles a file that starts with a newline, ends with one, or has none", async () => {
     for (const text of ["\nfirst\nsecond\n", "only\n", "no newline at all", "", "\n\n\n"]) {
       writeFileSync(filePath, text);
-      for (const chunk of [1, 4, 1024]) expect(await readTailLines(filePath, 10, chunk)).toEqual(naive(text, 10));
+      for (const chunk of [1, 4, 1024]) expect(await readTailLines(filePath, 10, chunk)).toMatchObject(naive(text, 10));
     }
   });
 
@@ -177,7 +177,7 @@ describe("readTailLines", () => {
   });
 
   it("returns nothing for a missing file", async () => {
-    expect(await readTailLines(path.join(dir, "absent.jsonl"), 10)).toEqual({ lines: [], end: 0 });
+    expect(await readTailLines(path.join(dir, "absent.jsonl"), 10)).toEqual({ lines: [], end: 0, ino: null });
   });
 
   it("hands off to a FileTailer that reads only what comes after the window", async () => {
@@ -187,5 +187,18 @@ describe("readTailLines", () => {
     const tailer = new FileTailer(filePath, 1024, 1024 * 1024, w.end);
     appendFileSync(filePath, "-line\nc\n");
     expect(tailer.poll().lines.map((l) => l.text)).toEqual(["partial-line", "c"]);
+  });
+
+  it("re-reads a file replaced between the window and the handoff, not from the old offset (Codex P2, PR #8)", async () => {
+    writeFileSync(filePath, "old-1\nold-2\n");
+    const w = await readTailLines(filePath, 10);
+    // Same size, new inode: neither a size check nor a fresh inode reading sees it.
+    const next = path.join(dir, "next.jsonl");
+    writeFileSync(next, "new-1\nnew-2\n");
+    renameSync(next, filePath);
+    const tailer = new FileTailer(filePath, 1024, 1024 * 1024, w.end, w.ino);
+    const r = tailer.poll();
+    expect(r.rewritten).toBe(true);
+    expect(r.lines.map((l) => l.text)).toEqual(["new-1", "new-2"]);
   });
 });
