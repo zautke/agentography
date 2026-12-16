@@ -11,11 +11,12 @@
 - **Live SSE writes were fire-and-forget, so a client that stopped reading grew the heap without bound** (+150 MiB over the no-client control in 120 s at 50 lines/s).
   - Every frame now goes through one serialized, awaited write chain.
   - A client more than `MAX_CLIENT_LAG_BYTES` (8 MiB) behind is dropped and its socket destroyed. This counts queued frames plus live events held while its backlog replays. Measured: dropped at 8.4 MB, with memory equal to the control.
-  - Reconnects resume from `Last-Event-ID`.
+  - Reconnects resume from `Last-Event-ID`. Each SSE `id:` now carries the session's cursor in both files, `sink:sessionId[:seq][:stream:lineNo]` (sse-protocol.md §2), and each file resumes on its own. A single frame id skipped events appended during a disconnect once a reload had rebuilt the history.
+  - A reload of a session no longer swallows appends that land while it reads; it suppresses only what was already announced.
   - Replay yields per 1 MB written. A fast reader used to keep every write on a microtask and hold the loop for the whole window: 2.1 s for 57 MB.
 - **An unreadable file during a live poll (EACCES while the host writer holds it) is logged, not fatal.** The poll had moved into a promise continuation, outside the watcher's try/catch, and crashed the bench on the real sink.
 ### Added
-- `tracedeck/scripts/tolerance.mjs`: one load against a running server. It probes `/healthz` every 100 ms and samples `docker stats`, in `stream`, `stall` or `idle` mode, and prints one JSON line.
+- `tracedeck/scripts/tolerance.mjs`: one load against a running server. It probes `/healthz` every 100 ms and samples `docker stats`, in `stream`, `stall` or `idle` mode, and prints one JSON line. A `stream` run ends only after every in-scope session's newest event has arrived (`headsMissing: 0`).
 - `tracedeck/scripts/live-append.mjs`: replays real tracecap lines into a live session at a fixed rate.
 
 ## [0.7.0] - 2026-12-08

@@ -21,16 +21,14 @@ GET /api/stream?since=<sessionId:seq,...>
 ## 2. SSE `id:` field format — Last-Event-ID
 
 ```
-<sink>:<sessionId>:<seq>
+<sink>:<sessionId>[:<seq>][:stream:<lineNo>]
 ```
 
-for a normal event, and
+Each id is the connection's delivered cursor for that session in **both** of its files: `<seq>` is the last normal event sent (Plane 1), `stream:<lineNo>` the last `kind:"stream"` event sent (tracecap Plane 2 only — see adapter-schema.md §2b). A part is omitted while nothing from that file has been sent; at least one is always present. Examples: `tracecap:A:7`, `tracecap:A:stream:9`, `tracecap:A:7:stream:9`.
 
-```
-<sink>:<sessionId>:stream:<lineNo>
-```
+On `Last-Event-ID` the server resumes each file after its own cursor, and replays a file with no cursor in full. One id per frame is not enough: a server that reloads a session from disk rebuilds it as every event and then every stream line, not in the order the client received them, so "resume after frame X" would skip events appended while the client was away (Codex P2, agentography PR #8). The cursor carries over to the new connection, so a frame from one file still names the client's position in the other.
 
-for a `kind:"stream"` event (tracecap Plane 2 only — see adapter-schema.md §2b).
+Dedup on the server keys on the frame itself (`<sink>:<sessionId>:<seq>` or `<sink>:<sessionId>:stream:<lineNo>`), never on the wire id.
 
 **Why `sink` is part of the id, not just `sessionId:seq` as originally sketched:** ADR-hook-migration's dual-run window (plan §"Hook migration") means, during migration, tracecap and legacy trace-capture can **both** observe the same live `session_id` concurrently, each with its **own independent `seq` counter**. `legacy:dd5c43dc-...:1978` and `tracecap:dd5c43dc-...:1978` are two different, unrelated events if that ever coincides numerically — a bare `sessionId:seq` id would silently collide. Prefixing `sink` costs nothing and removes an entire class of dual-capture-window bugs at the protocol level, consistent with the plan's explicit dual-capture risk callout (plan "Execution notes": *"dual-capture window doubles hook spawns (bounded)"* — this closes the adjacent id-collision risk the plan didn't call out).
 

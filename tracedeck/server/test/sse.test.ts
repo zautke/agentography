@@ -278,14 +278,30 @@ describe("SSE back pressure", () => {
     registry.seedHistory("tracecap", "A", [makeDashEvent("tracecap", "A", 1), stream(1), stream(9), stream(10), makeDashEvent("tracecap", "A", 2)]);
     const app = new Hono();
     registerSseRoute(app, registry as unknown as SessionRegistry);
+    // Each id carries the cursor in both files.
     expect(await collectSseIds(await app.request("/api/stream?session=tracecap:A"))).toEqual([
       "tracecap:A:1",
-      "tracecap:A:stream:1",
-      "tracecap:A:stream:9",
-      "tracecap:A:stream:10",
-      "tracecap:A:2",
+      "tracecap:A:1:stream:1",
+      "tracecap:A:1:stream:9",
+      "tracecap:A:1:stream:10",
+      "tracecap:A:2:stream:10",
     ]);
-    const res = await app.request("/api/stream?session=tracecap:A", { headers: { "Last-Event-ID": "tracecap:A:stream:9" } });
-    expect(await collectSseIds(res)).toEqual(["tracecap:A:stream:10", "tracecap:A:2"]);
+    const res = await app.request("/api/stream?session=tracecap:A", { headers: { "Last-Event-ID": "tracecap:A:1:stream:9" } });
+    expect(await collectSseIds(res)).toEqual(["tracecap:A:1:stream:10", "tracecap:A:2:stream:10"]);
+  });
+
+  it("resumes each file on its own after a cold reload reorders history (Codex P2, PR #8)", async () => {
+    const registry = new FakeRegistry(sessions);
+    const stream = (line: number): DashEvent => ({ ...makeDashEvent("tracecap", "A", line), kind: "stream" });
+    // The client saw event 1, stream 1, stream 9; event 2 landed while it was
+    // away. A cold load lists every event before every stream line.
+    registry.seedHistory("tracecap", "A", [1, 2].map((s) => makeDashEvent("tracecap", "A", s)).concat([1, 9, 10].map(stream)));
+    const app = new Hono();
+    registerSseRoute(app, registry as unknown as SessionRegistry);
+    const res = await app.request("/api/stream?session=tracecap:A", { headers: { "Last-Event-ID": "tracecap:A:1:stream:9" } });
+    expect(await collectSseIds(res)).toEqual(["tracecap:A:2:stream:9", "tracecap:A:2:stream:10"]);
+    // No event cursor: no event was delivered, so every event is new.
+    const fresh = await app.request("/api/stream?session=tracecap:A", { headers: { "Last-Event-ID": "tracecap:A:stream:9" } });
+    expect(await collectSseIds(fresh)).toEqual(["tracecap:A:1:stream:9", "tracecap:A:2:stream:9", "tracecap:A:2:stream:10"]);
   });
 });

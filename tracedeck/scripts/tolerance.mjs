@@ -72,17 +72,23 @@ const memDone = sampleMem();
 const streamUrl = `${a.url}/api/stream${a.query ? `?${a.query}` : ""}`;
 const r = { label: a.label, mode: a.mode, query: a.query, ttfbMs: null, firstEventMs: null, lastEventMs: null, events: 0, bytes: 0, headsMissing: null, timedOut: false };
 
-/** The `id:` of each in-scope session's newest event, from the session list taken before
+/** Each in-scope session's newest event seq, from the session list taken before
  *  connecting. Every backlog replay ends with it, so seeing all of them is the explicit
  *  completion signal: a quiet stream alone can be a hydrate still loading. */
 async function expectedHeads() {
   const only = new URLSearchParams(a.query).get("session");
   const { sessions } = await (await fetch(`${a.url}/api/sessions`)).json();
-  return new Set(
+  return new Map(
     sessions
       .filter((s) => s.lastSeq > 0 && (only === null || only === `${s.sink}:${s.sessionId}`))
-      .map((s) => `${s.sink}:${s.sessionId}:${s.lastSeq}`),
+      .map((s) => [`${s.sink}:${s.sessionId}`, s.lastSeq]),
   );
+}
+
+/** Drop a session's head once an event frame's id (`sink:sessionId:seq[:stream:n]`) reaches it. */
+function reachHead(heads, frame) {
+  const m = /^id: ([^:]+:[^:]+):(\d+)/m.exec(frame);
+  if (m && Number(m[2]) >= heads.get(m[1])) heads.delete(m[1]);
 }
 
 async function runStream() {
@@ -114,7 +120,7 @@ async function runStream() {
         buf = buf.slice(i + 2);
         const ev = /^event: (\S+)/m.exec(frame)?.[1];
         if (ev === "event" || ev === "marker") {
-          heads.delete(/^id: (.+)$/m.exec(frame)?.[1]);
+          reachHead(heads, frame);
           r.events++;
           r.firstEventMs ??= now();
           r.lastEventMs = now();
