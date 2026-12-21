@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Block } from "../../lib/facsimile";
-import { resolveBlock, topKeyOf, turnStarts } from "../../lib/facsimile";
+import { resolveBlock, topKeyOf, turnNavKey, turnStarts } from "../../lib/facsimile";
 import type { SessionKey } from "../../lib/sessionKey";
 import { ensureFacsimile, useNav } from "../../stores/navStore";
 import { registerLensNav } from "../../lib/useRoute";
@@ -68,16 +68,17 @@ export function Transcript({
   const stepIndex = indexOfKey(step ? topKeyOf(step) : null);
 
   // Selecting a turn scrolls to it, unless the selected step already sits in it.
-  const lastTurn = useRef<string | null>(null);
+  const lastNav = useRef<string | null>(null);
   useEffect(() => {
-    if (!turn || turn === lastTurn.current) return;
-    const idx = starts.get(turn);
-    if (idx === undefined) return; // not loaded yet: retried when blocks grow
-    lastTurn.current = turn;
-    if (blocks[stepIndex]?.turnId === turn) return;
+    const nav = turnNavKey(turn, step);
+    if (nav === lastNav.current) return;
+    const idx = turn ? starts.get(turn) : undefined;
+    if (turn && idx === undefined) return; // not loaded yet: retried when blocks grow
+    lastNav.current = nav;
+    if (idx === undefined || blocks[stepIndex]?.turnId === turn) return;
     setFollow(false);
     virtualizer.scrollToIndex(idx, { align: "start" });
-  }, [turn, starts, blocks, stepIndex, virtualizer]);
+  }, [turn, step, starts, blocks, stepIndex, virtualizer]);
 
   const lastStep = useRef<string | null>(null);
   useEffect(() => {

@@ -40,6 +40,13 @@ export interface BuildOptions {
   nestSidechains: boolean;
 }
 
+/** Identity of a turn navigation: clearing the selection, or going from a
+ *  step back to its turn, is a new one, so choosing the same turn again
+ *  scrolls again; moving between steps of one turn is not. */
+export function turnNavKey(turn: string | null, step: string | null): string | null {
+  return turn === null ? null : `${step === null ? "turn" : "step"}:${turn}`;
+}
+
 /** A MultiEdit call's edits, or null when any entry is not a pair of strings
  *  (the caller then shows the raw input). */
 export function multiEdits(value: unknown): { old_string: string; new_string: string }[] | null {

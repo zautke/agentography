@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coerceRecord, type FacsimileRecord } from "./api";
-import { buildBlocks, multiEdits, nestedBlocks, resolveBlock, topKeyOf, turnStarts } from "./facsimile";
+import { buildBlocks, multiEdits, nestedBlocks, resolveBlock, topKeyOf, turnNavKey, turnStarts } from "./facsimile";
 
 const rec = (uuid: string, raw: Record<string, unknown>, extra: Partial<FacsimileRecord> = {}): FacsimileRecord => ({
   uuid,
@@ -162,5 +162,15 @@ describe("multiEdits (Codex P2, PR #14)", () => {
 
   it("NEGATIVE: a malformed list yields null (raw fallback) and never throws", () => {
     for (const bad of [[null], [{ old_string: "a" }], ["x"], undefined, {}]) expect(multiEdits(bad)).toBeNull();
+  });
+});
+describe("turnNavKey (Codex P2, PR #14)", () => {
+  it("changes when the same turn is chosen again from a step or after clearing", () => {
+    expect(turnNavKey("t1", null)).not.toBe(turnNavKey("t1", "s1"));
+    expect(turnNavKey(null, null)).not.toBe(turnNavKey("t1", null));
+  });
+
+  it("NEGATIVE: moving between steps of one turn is not a turn navigation", () => {
+    expect(turnNavKey("t1", "s1")).toBe(turnNavKey("t1", "s2"));
   });
 });
