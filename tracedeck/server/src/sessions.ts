@@ -329,6 +329,9 @@ export class SessionRegistry extends EventEmitter {
   private setTitle(state: SessionState, text: string, fromPrompt: boolean): void {
     if (fromPrompt && state.title !== null) return;
     const t = text.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX);
+    // Harness-injected prompts (<command-name>, <task-notification>,
+    // <cross-session-message> ...) open turns but make poor titles.
+    if (fromPrompt && t.startsWith("<")) return;
     if (!t) return;
     state.title = t;
     state.titleIsPrompt = fromPrompt;

@@ -229,7 +229,7 @@ export function indexLine(ix: TranscriptIndex, line: TranscriptLine, main: boole
     const next = nextTurnId(r, ix.turn);
     if (next !== null && next !== ix.turn) {
       const prompt = promptText(r);
-      if (ix.firstPrompt === null) ix.firstPrompt = prompt;
+      if (ix.firstPrompt === null && !prompt.trimStart().startsWith("<")) ix.firstPrompt = prompt;
       ix.turns.push({ turnId: next, index: ix.turns.length, prompt: prompt.slice(0, 500), startTs: ts, endTs: ts, stepCount: 0, traceId: null });
       ix.turn = next;
     }
