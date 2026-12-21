@@ -30,7 +30,7 @@ agy has no native OTLP export ([antigravity-cli#366](https://github.com/google-a
 # check:        uv run --script tracecap/agy/test_agy_otel_hook.py
 # debug export: echo '{"conversationId":"<uuid>"}' | uv run --script tracecap/agy/agy_otel_hook.py -e Stop -f -m ~/.agents/scripts/lib/machine_env.py
 #               -f exports in-process and prints failures (e.g. "code: 401") to stderr
-# verify:       curl http://adagio.local:4350/api/datasources/proxy/uid/tempo/api/traces/<uuid hex>
+# verify:       curl http://adagio.local:14552/api/datasources/proxy/uid/tempo/api/traces/<uuid hex>
 ```
 
 Known limits:

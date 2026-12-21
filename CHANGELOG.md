@@ -15,6 +15,7 @@
   - 117 · [030ecb4](https://github.com/zautke/agentography/commit/030ecb41ec32ef60d3c403d810f9044d9c2c12ad) fix(web): stable virtualizer keys so trimmed lanes stop overlapping (W1)
   - 118 · [7954d29](https://github.com/zautke/agentography/commit/7954d292ba311bd0fba7919435b2c3d3e7bc3114) refactor(tracecap): delete Plane 2 event-stream plane, ast-indexer dashboard and grafana compose
   - 119 · [ebeb62b](https://github.com/zautke/agentography/commit/ebeb62ba5fcbed64be32489ce6a69621685f2ea8) feat(tracecap): port trace-sync-adagio and trace-prune-local to Python
+  - 120 · [45109c2](https://github.com/zautke/agentography/commit/45109c214fee821b4173e31e67c776d53fcb26dc) build(workspace): one pnpm workspace and lockfile at the repo root
 
 ## [0.8.2] - 2026-12-20
 

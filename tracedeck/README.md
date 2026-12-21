@@ -20,7 +20,7 @@ unless deletion of all retained telemetry is intentional.
 | Surface | Host endpoint | Container endpoint | Purpose |
 |---|---|---|---|
 | TraceDeck | `http://adagio.local:14551` | `app:14550` | Captured agent sessions |
-| Grafana LGTM | `http://adagio.local:4350` | `otel-lgtm:3000` | Logs and traces |
+| Grafana LGTM | `http://adagio.local:14552` | `otel-lgtm:3000` | Logs and traces |
 | OTLP/gRPC | `adagio.local:14317` | `otel-gateway:4317` | Authenticated OTLP ingest |
 | OTLP/HTTP | `http://adagio.local:14318` | `otel-gateway:4318` | Authenticated OTLP ingest |
 | OTLP/HTTPS | `https://adagio.local:14319` | `otel-gateway:4319` | Authenticated OTLP ingest over TLS (private CA) |
@@ -162,7 +162,7 @@ Check the stack and endpoints:
 ```powershell
 docker compose --env-file .env -f compose.yml ps
 Invoke-WebRequest http://adagio.local:14551/healthz -UseBasicParsing
-Invoke-WebRequest http://adagio.local:4350/api/health -UseBasicParsing
+Invoke-WebRequest http://adagio.local:14552/api/health -UseBasicParsing
 ```
 
 An empty protobuf request is sufficient to validate gateway authentication:

@@ -24,7 +24,7 @@ Prometheus, Tempo, Loki, and Pyroscope in one process tree).
 
 | Var | Value | Purpose |
 |---|---|---|
-| `GRAFANA_PORT` | 12300 | Grafana UI / API |
+| `GRAFANA_PORT` | 14552 | Grafana UI / API |
 | `OTLP_GRPC_PORT` | 14317 | OTLP gRPC ingest (Claude Code's `OTEL_EXPORTER_OTLP_ENDPOINT`) |
 | `OTLP_HTTP_PORT` | 14318 | OTLP HTTP ingest (unused in V1 — gRPC is the chosen protocol) |
 
