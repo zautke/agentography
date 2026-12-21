@@ -36,6 +36,7 @@
   - 134 · [a642e7c](https://github.com/zautke/agentography/commit/a642e7cdf71d370cc96d9f04350f276ac68b02a2) fix(web): choosing the same turn again scrolls to it (Codex P2)
   - 135 · [b18b9bf](https://github.com/zautke/agentography/commit/b18b9bf55435644b68508729f94d7eb6114e6977) fix(web): turn-aware J/K without a step; unknown content shows raw (Codex P2)
   - 155 · [b70a811](https://github.com/zautke/agentography/commit/b70a81177e32c95dcc0b82f8625e987777b09705) Merge branch 'feat/tracedeck-consolidation-ui-overhaul' into feat/tracedeck-consolidation-ui-overhaul--web
+  - 156 · [22aca4e](https://github.com/zautke/agentography/commit/22aca4e5b3d6f668e0da63008b42863d5476a12d) fix(web): catch the transcript up when its stream reopens (Codex P2)
 - tracedeck consolidation ui overhaul  server (`feat/tracedeck-consolidation-ui-overhaul--server`)
   - 117 · [030ecb4](https://github.com/zautke/agentography/commit/030ecb41ec32ef60d3c403d810f9044d9c2c12ad) fix(web): stable virtualizer keys so trimmed lanes stop overlapping (W1)
   - 118 · [1e5a670](https://github.com/zautke/agentography/commit/1e5a670f72f6c52003f4d9a74fa8415bbb55a7e5) refactor(server): delete the dead eventstream.jsonl stream plane (C2)

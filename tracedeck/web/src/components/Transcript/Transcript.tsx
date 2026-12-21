@@ -82,6 +82,7 @@ export function Transcript({
 
   const lastStep = useRef<string | null>(null);
   useEffect(() => {
+    if (!step) lastStep.current = null; // cleared: the same step scrolls again next time
     if (!step || step === lastStep.current || stepIndex < 0) return;
     lastStep.current = step;
     virtualizer.scrollToIndex(stepIndex, { align: "auto" });
