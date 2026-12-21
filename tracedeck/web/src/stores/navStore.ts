@@ -1,6 +1,6 @@
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
-import { fetchFacsimilePage, fetchProjects, fetchTurns, type FacsimileRecord, type ProjectInfo, type TurnInfo } from "../lib/api";
+import { HttpError, fetchFacsimilePage, fetchProjects, fetchTurns, type FacsimileRecord, type ProjectInfo, type TurnInfo } from "../lib/api";
 import type { SessionKey } from "../lib/sessionKey";
 
 /** Projects, per-conversation turns and the paged facsimile (W3/W5). One
@@ -98,7 +98,10 @@ export async function ensureFacsimile(key: SessionKey): Promise<void> {
   if (loadingAll.has(key)) return;
   loadingAll.add(key);
   try {
-    if (faxOf(key).error) setFax(key, { error: null });
+    if (faxOf(key).error) {
+      staleRestarts.delete(key); // a manual retry gets fresh stale-cursor restarts
+      setFax(key, { error: null });
+    }
     while (!faxOf(key).done && !faxOf(key).error) await loadNextFacsimilePage(key);
   } finally {
     loadingAll.delete(key);
@@ -113,11 +116,37 @@ export async function loadNextFacsimilePage(key: SessionKey): Promise<void> {
   setFax(key, { loading: true, error: null });
   try {
     const page = await fetchFacsimilePage(key, cur.nextCursor, PAGE_LIMIT);
+    if (restarting.has(key)) {
+      // First page after a stale-cursor restart: swap the old pages out in
+      // one update, so the list never flashes empty. Step keys derive from
+      // uuids, so the selected step survives the swap.
+      restarting.delete(key);
+      setFax(key, { records: [], uuids: new Set() });
+    }
     appendRecords(key, page.records);
     const done = page.nextCursor === null;
     setFax(key, { loading: false, nextCursor: page.nextCursor, total: page.total, done });
-    if (done) flushLive(key);
+    if (done) {
+      staleRestarts.delete(key);
+      flushLive(key); // deduped by uuid against the reloaded pages
+    }
   } catch (e) {
+    // 409 "stale cursor": the session's transcript source changed under the
+    // cursor (raw/transcript.jsonl appears at SessionEnd). Restart paging
+    // from the first page instead of showing an error.
+    if (e instanceof HttpError && e.status === 409 && (staleRestarts.get(key) ?? 0) < MAX_STALE_RESTARTS) {
+      staleRestarts.set(key, (staleRestarts.get(key) ?? 0) + 1);
+      restarting.add(key);
+      setFax(key, { loading: false, nextCursor: null, total: null, done: false });
+      return;
+    }
     setFax(key, { loading: false, error: e instanceof Error ? e.message : String(e) });
   }
 }
+
+/** Sessions whose next page replaces, not extends, the loaded records. */
+const restarting = new Set<SessionKey>();
+/** Consecutive stale-cursor restarts; past the cap a 409 is a real error
+ *  (guards against a server that answers 409 forever). */
+const staleRestarts = new Map<SessionKey, number>();
+const MAX_STALE_RESTARTS = 3;

@@ -65,8 +65,18 @@ async function getJson(url: string, signal?: AbortSignal, timeoutMs = REQUEST_TI
   // A hung request must surface as an error, never as "loading…" forever.
   const timeout = AbortSignal.timeout(timeoutMs);
   const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
-  if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
+  if (!res.ok) throw new HttpError(res.status, `GET ${url} failed: ${res.status}`);
   return res.json();
+}
+
+/** A non-2xx response; `status` lets callers treat e.g. 409 apart. */
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 function sessionUrl(key: SessionKey, sub: string, extra?: Record<string, string>): string {

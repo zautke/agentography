@@ -39,3 +39,45 @@ describe("facsimile load retry (Codex P2, navStore)", () => {
     expect(faxOf(key).records).toHaveLength(0);
   });
 });
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+describe("stale cursor (HTTP 409) restarts paging", () => {
+  it("page 1 loads, page 2 gets 409, paging restarts from page 1 and completes with no duplicate uuids", async () => {
+    const key = "tracecap:stale-1";
+    let stale = true; // the source changes once, after page 1 was served
+    const fetchMock = vi.fn((url: string) => {
+      const cursor = new URL(url, "http://x").searchParams.get("cursor");
+      if (cursor === null) return Promise.resolve(json({ records: [rec("a"), rec("b")], nextCursor: stale ? "old-2" : "new-2", total: 4 }));
+      if (cursor === "old-2") {
+        stale = false;
+        return Promise.resolve(json({ error: "stale cursor" }, 409));
+      }
+      return Promise.resolve(json({ records: [rec("c"), rec("d")], nextCursor: null, total: 4 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    appendLive(key, [rec("d"), rec("live-1")]); // buffered; "d" also arrives in the reloaded backlog
+
+    await ensureFacsimile(key);
+
+    const uuids = faxOf(key).records.map((r) => r.uuid);
+    expect(uuids).toEqual(["a", "b", "c", "d", "live-1"]);
+    expect(new Set(uuids).size).toBe(uuids.length);
+    expect(faxOf(key).error).toBeNull();
+    expect(faxOf(key).done).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(4); // p1, p2 (409), p1, p2
+  });
+
+  it("NEGATIVE: a 500 still ends in the Retry error state, with no restart", async () => {
+    const key = "tracecap:stale-2";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(json({ records: [rec("a")], nextCursor: "c2", total: 2 }))
+      .mockResolvedValueOnce(json({ error: "boom" }, 500));
+    vi.stubGlobal("fetch", fetchMock);
+    await ensureFacsimile(key);
+    expect(faxOf(key).error).toMatch(/500/);
+    expect(faxOf(key).records.map((r) => r.uuid)).toEqual(["a"]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
