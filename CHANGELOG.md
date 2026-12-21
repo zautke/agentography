@@ -28,6 +28,7 @@
   - 120 · [304b2a8](https://github.com/zautke/agentography/commit/304b2a8b3da86c6f075cdb595d9b491c0f6198dd) feat(web): keyboard step, turn, edge and fold in every lens (W7)
   - 128 · [8631e70](https://github.com/zautke/agentography/commit/8631e70236cac6d2087ea98e0cc921d7f5f29c5e) Merge branch 'feat/tracedeck-consolidation-ui-overhaul' into feat/tracedeck-consolidation-ui-overhaul--web
   - 129 · [48954ca](https://github.com/zautke/agentography/commit/48954cab092dc27226a5bfe02140f57f9f29165f) fix(web): vite config requires its .env keys and proxies by name
+  - 130 · [e577594](https://github.com/zautke/agentography/commit/e577594f78d56e4fbbb409bef1446e3c54db4c04) fix(web): meet the server's facsimile contract and index read time
 
 ## [0.8.2] - 2026-12-20
 

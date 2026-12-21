@@ -9,7 +9,7 @@ import { Waterfall } from "../components/Waterfall/Waterfall";
 import { Transcript } from "../components/Transcript/Transcript";
 import { useScopedSessionStream } from "../lib/sessionStream";
 import { USE_MOCK } from "../lib/bootstrap";
-import { buildBlocks, type Block } from "../lib/facsimile";
+import { buildBlocks, resolveBlock, type Block } from "../lib/facsimile";
 import { LENSES, UNKNOWN_PROJECT, type Lens } from "../lib/route";
 import { projectIdOf } from "../lib/sessionFilters";
 import { parseSessionKey } from "../lib/sessionKey";
@@ -55,7 +55,7 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
   const [showMeta, setShowMeta] = useState(false);
   const records = useNav((s) => s.facsimile.get(sessionKey)?.records);
   const blocks = useMemo(() => buildBlocks(records ?? [], { showMeta, nestSidechains: true }), [records, showMeta]);
-  const selectedBlock = useMemo(() => blocks.find((b) => b.key === route.step) ?? null, [blocks, route.step]);
+  const selectedBlock = useMemo(() => resolveBlock(blocks, route.step, showMeta), [blocks, route.step, showMeta]);
   const onSelectBlock = useCallback((b: Block) => go({ step: b.key, turn: b.turnId ?? route.turn }, true), [go, route.turn]);
   const onTab = useCallback((tab: string) => go({ tab }, true), [go]);
 

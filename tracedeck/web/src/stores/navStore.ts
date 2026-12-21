@@ -83,18 +83,23 @@ export function appendLive(key: SessionKey, records: FacsimileRecord[]): void {
 
 const loadingAll = new Set<SessionKey>();
 
-/** Pages the whole conversation in, one page at a time, then flushes any
- *  buffered live appends. Safe to call repeatedly. */
+function flushLive(key: SessionKey): void {
+  const buffered = pendingLive.get(key);
+  if (!buffered) return;
+  pendingLive.delete(key);
+  appendRecords(key, buffered);
+}
+
+/** Pages the whole conversation in, one page at a time; the buffered live
+ *  appends flush the moment the last page lands. Safe to call repeatedly,
+ *  and it is the retry: a new attempt clears a stored error and resumes at
+ *  the cursor of the last page that loaded. */
 export async function ensureFacsimile(key: SessionKey): Promise<void> {
   if (loadingAll.has(key)) return;
   loadingAll.add(key);
   try {
+    if (faxOf(key).error) setFax(key, { error: null });
     while (!faxOf(key).done && !faxOf(key).error) await loadNextFacsimilePage(key);
-    const buffered = pendingLive.get(key);
-    if (buffered && faxOf(key).done) {
-      pendingLive.delete(key);
-      appendRecords(key, buffered);
-    }
   } finally {
     loadingAll.delete(key);
   }
@@ -109,7 +114,9 @@ export async function loadNextFacsimilePage(key: SessionKey): Promise<void> {
   try {
     const page = await fetchFacsimilePage(key, cur.nextCursor, PAGE_LIMIT);
     appendRecords(key, page.records);
-    setFax(key, { loading: false, nextCursor: page.nextCursor, total: page.total, done: page.nextCursor === null });
+    const done = page.nextCursor === null;
+    setFax(key, { loading: false, nextCursor: page.nextCursor, total: page.total, done });
+    if (done) flushLive(key);
   } catch (e) {
     setFax(key, { loading: false, error: e instanceof Error ? e.message : String(e) });
   }

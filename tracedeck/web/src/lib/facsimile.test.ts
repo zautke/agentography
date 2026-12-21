@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coerceRecord, type FacsimileRecord } from "./api";
-import { buildBlocks, turnStarts } from "./facsimile";
+import { buildBlocks, nestedBlocks, resolveBlock, topKeyOf, turnStarts } from "./facsimile";
 
 const rec = (uuid: string, raw: Record<string, unknown>, extra: Partial<FacsimileRecord> = {}): FacsimileRecord => ({
   uuid,
@@ -129,5 +129,29 @@ describe("facsimile record -> block mapping", () => {
   it("NEGATIVE: an assistant record with non-array content becomes one raw block", () => {
     const blocks = buildBlocks([rec("a1", { type: "assistant", message: { content: 42 } })], OPTS);
     expect(blocks).toMatchObject([{ kind: "raw", uuid: "a1" }]);
+  });
+});
+
+describe("nested (sidechain) step selection (Codex P2, BlockView)", () => {
+  const side = (u: string) =>
+    rec(u, { type: "assistant", message: { content: [{ type: "text", text: u }] } }, { isSidechain: true, agentId: "ag1", turnId: "t2" });
+  const blocks = buildBlocks([rec("m1", { type: "assistant", message: { content: [{ type: "text", text: "main" }] } }), side("s1"), side("s2")], OPTS);
+  const group = blocks[1];
+
+  it("namespaces nested keys under the sidechain key and resolves them for the StepInspector", () => {
+    expect(group?.kind).toBe("sidechain");
+    if (group?.kind !== "sidechain") return;
+    const inner = nestedBlocks(group, false);
+    expect(inner.map((b) => b.key)).toEqual(["sc-ag1/a-s1-0", "sc-ag1/a-s2-0"]);
+    const picked = resolveBlock(blocks, "sc-ag1/a-s2-0", false);
+    expect(picked).toMatchObject({ kind: "text", uuid: "s2", turnId: "t2", text: "s2" });
+    expect(topKeyOf("sc-ag1/a-s2-0")).toBe("sc-ag1");
+    expect(resolveBlock(blocks, blocks[0]!.key, false)?.uuid).toBe("m1");
+  });
+
+  it("NEGATIVE: an unknown nested key resolves to null, not to the group", () => {
+    expect(resolveBlock(blocks, "sc-ag1/a-nope-0", false)).toBeNull();
+    expect(resolveBlock(blocks, "sc-nope/a-s1-0", false)).toBeNull();
+    expect(resolveBlock(blocks, null, false)).toBeNull();
   });
 });

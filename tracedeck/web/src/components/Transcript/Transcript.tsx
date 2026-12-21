@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Block } from "../../lib/facsimile";
-import { turnStarts } from "../../lib/facsimile";
+import { resolveBlock, topKeyOf, turnStarts } from "../../lib/facsimile";
 import type { SessionKey } from "../../lib/sessionKey";
 import { ensureFacsimile, useNav } from "../../stores/navStore";
 import { registerLensNav } from "../../lib/useRoute";
@@ -64,7 +64,8 @@ export function Transcript({
   });
 
   const indexOfKey = useCallback((key: string | null) => (key ? blocks.findIndex((b) => b.key === key) : -1), [blocks]);
-  const stepIndex = indexOfKey(step);
+  // A nested (sidechain) step counts as its top-level sidechain block.
+  const stepIndex = indexOfKey(step ? topKeyOf(step) : null);
 
   // Selecting a turn scrolls to it, unless the selected step already sits in it.
   const lastTurn = useRef<string | null>(null);
@@ -110,10 +111,10 @@ export function Transcript({
   }, []);
   const onSelectKey = useCallback(
     (key: string) => {
-      const b = blocks.find((x) => x.key === key);
+      const b = resolveBlock(blocks, key, showMeta);
       if (b) onSelect(b);
     },
-    [blocks, onSelect],
+    [blocks, onSelect, showMeta],
   );
 
   // Keyboard targets (W7).
@@ -163,7 +164,18 @@ export function Transcript({
           {total !== null ? ` / ${total}` : ""} records · {turnIds.length} turns
         </span>
         {fax?.loading && <span>loading…</span>}
-        {fax?.error && <span className="text-[var(--color-data-failed)]">{fax.error}</span>}
+        {fax?.error && (
+          <span className="flex items-center gap-2 text-[var(--color-data-failed)]">
+            {fax.error}
+            <button
+              type="button"
+              onClick={() => void ensureFacsimile(sessionKey)}
+              className="rounded-[var(--border-radius-sm)] border border-[var(--color-border-primary)] px-2 py-0.5 text-[var(--color-accent-primary)] hover:bg-[var(--color-bg-tertiary)]"
+            >
+              Retry
+            </button>
+          </span>
+        )}
         <label className="ml-auto flex cursor-pointer items-center gap-1.5">
           <input type="checkbox" checked={showMeta} onChange={(e) => onShowMeta(e.target.checked)} />
           show meta records
@@ -179,7 +191,15 @@ export function Transcript({
             if (!b) return null;
             return (
               <div key={b.key} data-index={v.index} ref={virtualizer.measureElement} style={{ position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${v.start}px)` }}>
-                <BlockView block={b} selected={b.key === step} open={toggled.has(b.key) !== defaultOpen(b)} showMeta={showMeta} onSelect={onSelectKey} onToggle={onToggle} />
+                <BlockView
+                  block={b}
+                  selected={b.key === step}
+                  selectedKey={b.kind === "sidechain" && step && topKeyOf(step) === b.key ? step : null}
+                  open={toggled.has(b.key) !== defaultOpen(b)}
+                  showMeta={showMeta}
+                  onSelect={onSelectKey}
+                  onToggle={onToggle}
+                />
               </div>
             );
           })}

@@ -182,6 +182,29 @@ export function buildBlocks(records: readonly FacsimileRecord[], opts: BuildOpti
   return out;
 }
 
+/** Separates a sidechain block's key from a nested block's own key. */
+export const NEST_SEP = "/";
+
+/** The blocks inside a subagent sidechain, keyed `<group key>/<own key>` so a
+ *  nested step is a unique, URL-safe `?step=` value at session level. */
+export function nestedBlocks(group: Extract<Block, { kind: "sidechain" }>, showMeta: boolean): Block[] {
+  return buildBlocks(group.records, { showMeta, nestSidechains: false }).map((b) => ({ ...b, key: `${group.key}${NEST_SEP}${b.key}` }));
+}
+
+/** The top-level block key of a (possibly nested) step key. */
+export function topKeyOf(key: string): string {
+  const i = key.indexOf(NEST_SEP);
+  return i < 0 ? key : key.slice(0, i);
+}
+
+/** Resolves a `?step=` key, nested ones included, to its block. */
+export function resolveBlock(blocks: readonly Block[], key: string | null, showMeta: boolean): Block | null {
+  if (!key) return null;
+  const top = blocks.find((b) => b.key === topKeyOf(key)) ?? null;
+  if (!top || top.key === key) return top;
+  return top.kind === "sidechain" ? (nestedBlocks(top, showMeta).find((b) => b.key === key) ?? null) : null;
+}
+
 /** First block index of each turn, for J/K and `/t/:turn` scrolling. */
 export function turnStarts(blocks: readonly Block[]): Map<string, number> {
   const starts = new Map<string, number>();

@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { structuredPatch } from "diff";
 import type { Block, ToolResultView } from "../../lib/facsimile";
-import { buildBlocks } from "../../lib/facsimile";
+import { nestedBlocks } from "../../lib/facsimile";
 import { readString } from "../../lib/raw";
 import { formatClock, formatDuration } from "../../lib/time";
 import { Badge } from "../shared/Badge";
@@ -138,6 +138,9 @@ export interface BlockViewProps {
   showMeta: boolean;
   onSelect: (key: string) => void;
   onToggle: (key: string) => void;
+  /** The session's selected step key; only sidechain blocks read it, to
+   *  highlight a nested step. */
+  selectedKey?: string | null;
 }
 
 function Shell({ block, selected, onSelect, children, tone }: { block: Block; selected: boolean; onSelect: (k: string) => void; children: ReactNode; tone?: string }) {
@@ -180,7 +183,7 @@ function Fold({ open, label, onToggle }: { open: boolean; label: ReactNode; onTo
   );
 }
 
-export const BlockView = memo(function BlockView({ block, selected, open, showMeta, onSelect, onToggle }: BlockViewProps) {
+export const BlockView = memo(function BlockView({ block, selected, open, showMeta, onSelect, onToggle, selectedKey }: BlockViewProps) {
   const toggle = () => onToggle(block.key);
   const anchor = <span id={`r-${block.uuid}`} />;
   switch (block.kind) {
@@ -285,7 +288,7 @@ export const BlockView = memo(function BlockView({ block, selected, open, showMe
               </>
             }
           />
-          {open && <Sidechain block={block} showMeta={showMeta} />}
+          {open && <Sidechain block={block} showMeta={showMeta} selectedKey={selectedKey ?? null} onSelect={onSelect} />}
         </Shell>
       );
     case "meta":
@@ -317,10 +320,21 @@ export const BlockView = memo(function BlockView({ block, selected, open, showMe
 });
 
 /** A subagent's records, built only once its block is opened (lazy nesting). */
-function Sidechain({ block, showMeta }: { block: Extract<Block, { kind: "sidechain" }>; showMeta: boolean }) {
-  const inner = useMemo(() => buildBlocks(block.records, { showMeta, nestSidechains: false }), [block.records, showMeta]);
+/** Selection goes through the session-level `onSelect` (URL `?step=`, then
+ *  the StepInspector), with keys namespaced by `nestedBlocks`. */
+function Sidechain({
+  block,
+  showMeta,
+  selectedKey,
+  onSelect,
+}: {
+  block: Extract<Block, { kind: "sidechain" }>;
+  showMeta: boolean;
+  selectedKey: string | null;
+  onSelect: (key: string) => void;
+}) {
+  const inner = useMemo(() => nestedBlocks(block, showMeta), [block, showMeta]);
   const [openKeys, setOpenKeys] = useState<Set<string>>(() => new Set());
-  const [sel, setSel] = useState<string | null>(null);
   const onToggle = (k: string) =>
     setOpenKeys((prev) => {
       const next = new Set(prev);
@@ -331,7 +345,7 @@ function Sidechain({ block, showMeta }: { block: Extract<Block, { kind: "sidecha
   return (
     <div className="mt-2 border-l border-[var(--color-border-primary)]" onClick={(e) => e.stopPropagation()}>
       {inner.map((b) => (
-        <BlockView key={b.key} block={b} selected={sel === b.key} open={openKeys.has(b.key)} showMeta={showMeta} onSelect={setSel} onToggle={onToggle} />
+        <BlockView key={b.key} block={b} selected={selectedKey === b.key} open={openKeys.has(b.key)} showMeta={showMeta} onSelect={onSelect} onToggle={onToggle} />
       ))}
     </div>
   );
