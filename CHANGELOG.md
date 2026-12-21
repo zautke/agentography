@@ -8,6 +8,7 @@
   - 165 · [149a554](https://github.com/zautke/agentography/commit/149a55411a11b4326c037f7087dac0658c3f91a6) fix(server): serve the web UI from memory; per-agent turns; cursors notice rewritten files
   - 166 · [ed64b59](https://github.com/zautke/agentography/commit/ed64b59ce8b9df8ccb9dc44476d014c72edc2fdb) fix(server): restart a transcript index whose scan failed midway (Codex P2)
   - 167 · [c3e6625](https://github.com/zautke/agentography/commit/c3e6625c327b90af1ede983bd85a10cb0ae8b930) fix(tracedeck): malformed content entries cannot block a conversation (Codex P2)
+  - 168 · [6c23f79](https://github.com/zautke/agentography/commit/6c23f79e6dba1d32821c1f5a868c60dc906e6af2) fix(tracedeck): whole-snapshot dedupe; catch up when the stream reopens mid-load (Codex P2)
 
 ## [0.8.3] - 2026-12-21
 
