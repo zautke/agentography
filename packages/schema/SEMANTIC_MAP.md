@@ -6,10 +6,10 @@
 - GenAI semconv: [semantic-conventions-genai](https://github.com/open-telemetry/semantic-conventions-genai) main@2c35770 (2026-12-19), schema `https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased`, latest release v0.1.0 (2026-11-21), stability development, depends on semantic-conventions v1.46.0.
 - Core semconv: [semantic-conventions](https://github.com/open-telemetry/semantic-conventions) v1.46.0 (2026-12-14). core docs/gen-ai and model/gen-ai/deprecated record the move; session.* moved to semantic-conventions-client-side.
 - Verified via: GitHub raw model YAML at the refs above (semconv-snapshot.json); Context7 /open-telemetry/semantic-conventions-genai (CHANGELOG v0.1.0, metrics registry); https://code.claude.com/docs/en/monitoring-usage (Claude Code signals); live Tempo/Prometheus on adagio.local (fixtures/).
-- Counts: 163 entries, 70 class A (mirror/equated), 93 class B (custom).
+- Counts: 164 entries, 70 class A (mirror/equated), 94 class B (custom).
 - Class A: mirrors (same name) or is equated to (different name) an OTel semconv name. Class B: custom: outside the spec, carried by the org or vendor. Names ending in `.`, `_` or a space are prefix (namespace) entries.
 
-## span (10)
+## span (11)
 
 | name | emitters | class | semconv / reason |
 |---|---|---|---|
@@ -23,6 +23,7 @@
 | `claude_code.tool.execution` | claude-code | B | inner tool execution; semconv has one execute_tool span |
 | `execute_tool ` (prefix) | agy | A | equated `gen_ai.execute_tool` (development); prefix: '<operation> <target>' per semconv span naming |
 | `invoke_agent ` (prefix) | agy | A | equated `gen_ai.invoke_agent.internal` (development); prefix: '<operation> <target>' per semconv span naming |
+| `tool:` (prefix) | collector | B | Langfuse-overlay rename of claude_code.tool spans to tool:<tool_name> (collector.langfuse.yaml, langfuse pipeline only); grouping label for Langfuse, not semconv |
 
 ## attribute (112)
 

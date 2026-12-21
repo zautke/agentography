@@ -34,6 +34,10 @@ def prom_stem(name: str) -> str:
     return name.replace(".", "_")
 
 
+# Valid Prometheus export tail after an OTel metric stem: optional unit token, optional type suffix.
+PROM_TAIL = re.compile(r"(_(seconds|milliseconds|USD|bytes|tokens|ratio))?(_(total|bucket|count|sum|created))?")
+
+
 def unmapped(signal: str, names) -> list[str]:
     """Names of `signal` not covered by an exact or prefix entry of the map."""
     es = [e for e in MAP["entries"] if e["signal"] == signal]
@@ -42,11 +46,16 @@ def unmapped(signal: str, names) -> list[str]:
     if signal == "metric":  # fixture names are Prometheus-exported: stem + unit/type suffixes
         exact = {prom_stem(n) for n in exact}
         prefixes = tuple(prom_stem(p) for p in prefixes)
-        # Prometheus inserts the unit before _total (active_time.total -> active_time_seconds_total): drop unit tokens.
-        # ponytail: suffix-tolerant match (stem or stem_<suffix>); exact unit mapping if names start to collide
         def hit(n):
-            m = re.sub(r"_(seconds|milliseconds|USD|bytes)(?=_|$)", "", n)
-            return n.startswith(prefixes) or any(x == s or x.startswith(s + "_") for s in exact for x in (n, m))
+            if n.startswith(prefixes):
+                return True
+            for s in exact:
+                # Prometheus puts the unit before _total (active_time.total -> active_time_seconds_total), so a
+                # stem ending in _total is also tried without it; the tail must be ONLY unit + type suffixes.
+                for base in {s, s.removesuffix("_total")}:
+                    if n.startswith(base) and PROM_TAIL.fullmatch(n[len(base):]):
+                        return True
+            return False
         return sorted(n for n in set(names) if not hit(n))
     return sorted(n for n in set(names) if n not in exact and not n.startswith(prefixes))
 
@@ -74,8 +83,12 @@ def tracecap_fixture():
 
 
 def collector_fixture():
+    """(attributes, span names) the Langfuse overlay reads or writes; Concat-built span names get a sample tool."""
     text = (REPO / "tracedeck/otel/collector.langfuse.yaml").read_text(encoding="utf-8")
-    return set(re.findall(r'attributes\["([^"]+)"\]', text))
+    attrs = set(re.findall(r'attributes\["([^"]+)"\]', text))
+    spans = {p + "Bash" for p in re.findall(r'set\(name,\s*Concat\(\["([^"]+)"', text)}
+    spans |= set(re.findall(r'name == "([^"]+)"', text))
+    return attrs, spans
 
 
 def legacy_hook_fixture():
@@ -110,7 +123,18 @@ class Coverage(unittest.TestCase):
         self.assertEqual(unmapped("log", tracecap_fixture()), [])
 
     def test_collector_langfuse_overlay(self):
-        self.assertEqual(unmapped("attribute", collector_fixture()), [])
+        attrs, spans = collector_fixture()
+        self.assertIn("tool:Bash", spans)  # the overlay's claude_code.tool -> tool:<tool_name> rename was extracted
+        self.assertEqual(unmapped("attribute", attrs), [])
+        self.assertEqual(unmapped("span", spans), [])
+
+    def test_collector_span_rename_maps_and_unknown_does_not(self):
+        self.assertEqual(unmapped("span", ["tool:Bash", "zz.unknown.span"]), ["zz.unknown.span"])
+
+    def test_negative_metric_extra_name_parts_fail(self):
+        """Deliberate error (Codex P2 on PR #11): extra name parts after a mapped stem. PASS = both reported."""
+        bad = ["claude_code_session_count_unmapped_total", "gen_ai_client_operation_duration_unmapped_bucket"]
+        self.assertEqual(unmapped("metric", bad), sorted(bad))
 
     def test_legacy_hook_bridge(self):
         found = legacy_hook_fixture()

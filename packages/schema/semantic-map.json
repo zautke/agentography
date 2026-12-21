@@ -37,9 +37,9 @@
   ],
   "match": "exact unless match=prefix (namespace entry)",
   "counts": {
-   "entries": 163,
+   "entries": 164,
    "A": 70,
-   "B": 93
+   "B": 94
   }
  },
  "entries": [
@@ -1935,6 +1935,16 @@
     "stability": "development"
    },
    "note": "prefix: '<operation> <target>' per semconv span naming",
+   "match": "prefix"
+  },
+  {
+   "name": "tool:",
+   "signal": "span",
+   "emitters": [
+    "collector"
+   ],
+   "class": "B",
+   "custom_reason": "Langfuse-overlay rename of claude_code.tool spans to tool:<tool_name> (collector.langfuse.yaml, langfuse pipeline only); grouping label for Langfuse, not semconv",
    "match": "prefix"
   }
  ]

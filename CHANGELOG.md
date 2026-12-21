@@ -11,6 +11,7 @@
 
 - tracedeck consolidation ui overhaul  m1 (`feat/tracedeck-consolidation-ui-overhaul--m1`)
   - 115 · [1cb01af](https://github.com/zautke/agentography/commit/1cb01af30058fdcbec31b8a8faba24cdf4ffbe84) docs(continuity): record owner answers D1-D5 and workstream M1
+  - 116 · [2be0fc2](https://github.com/zautke/agentography/commit/2be0fc2a3d688b4ac5ac24c58acf1b345877d4ed) feat(schema): canonical OTel GenAI semantic map
 
 ## [0.8.2] - 2026-12-20
 
