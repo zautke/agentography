@@ -19,6 +19,9 @@ export const USE_MOCK = import.meta.env.VITE_USE_MOCK === "true";
  *  the initial session list from the same probe response, so the list has
  *  data to show before either of those kicks in. */
 export async function bootstrapDataSource(): Promise<() => void> {
+  // The app's session polling seeds the list and the connection state. Racing
+  // it with a 1.2 s probe reported "disconnected" on every slow cold load.
+  if (!USE_MOCK) return () => {};
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
 

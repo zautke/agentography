@@ -73,6 +73,7 @@ export function SessionList({ projectId = null }: { projectId?: string | null })
   // useSyncExternalStore's snapshot caching and causes an infinite render
   // loop. Derive the array with useMemo instead, keyed on the Map reference.
   const bySessionKey = useSessionListState((s) => s.bySessionKey);
+  const status = useSessionListState((s) => s.connectionStatus);
   const navigate = useNavigate();
 
   const [initial] = useState(loadPrefs);
@@ -243,12 +244,11 @@ export function SessionList({ projectId = null }: { projectId?: string | null })
     return (
       <div className="mx-auto max-w-[var(--max-width-content)] px-6 py-16 text-center text-[var(--color-text-secondary)]">
         <p className="text-[var(--font-size-md)]">
-          tracecap watches your Claude Code sessions automatically — start one to see it appear here.
-        </p>
-        <p className="mt-4 font-mono text-xs">
-          tracecap sink: C:\Users\me\.claude\traces
-          <br />
-          legacy sink: C:\Users\me\.claude-traces
+          {status === "live"
+            ? "tracecap watches your Claude Code sessions automatically — start one to see it appear here."
+            : status === "error"
+              ? "The TraceDeck server is not answering. Retrying…"
+              : "Loading conversations…"}
         </p>
       </div>
     );

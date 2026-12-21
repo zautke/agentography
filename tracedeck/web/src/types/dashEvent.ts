@@ -75,7 +75,7 @@ export const SessionSummary = z
     projectId: z.string().nullish(),
     sinks: z.array(Sink).optional(),
     counts: z
-      .object({ turns: z.number(), steps: z.number(), agents: z.number(), events: z.number() })
+      .object({ turns: z.number().nullable(), steps: z.number().nullable(), agents: z.number().nullable(), events: z.number() })
       .nullish(),
   })
   .transform((s) => ({ ...s, sink: s.sink ?? s.sinks?.[0] ?? "tracecap" }));
