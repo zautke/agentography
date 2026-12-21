@@ -2,6 +2,30 @@
 
 Running log of every session from every coding CLI. Newest first. Append-only.
 
+## 2026-12-09 → 2026-12-21 — Claude Code (Opus 5.5), adagio session bf4a05a5 (lead) + agents
+- 2026-12-11: 0.8.0 (PR #8). Tolerances measured; bounded async cold loads; SSE back pressure;
+  per-file `Last-Event-ID` cursors. Deployed 2026-12-16 (3107/3107 sessions indexed).
+- 2026-12-20: 0.8.1 (PR #7, merge `f3a8751`). Content capture ON (OpenCode prompts no longer
+  stripped; agy hook exports prompts, tool args, results); companion dot-agents#79.
+- 2026-12-20: owner asked for the tracecap + tracedeck consolidation and a usable TraceDeck UI
+  (R1–R5, due 2026-12-22).
+  - 11 agents wrote inventory and research notes in kb `projects/agentography/ui-overhaul-2026-12/`.
+  - The lead drafted the plan. It was parked at 11:00Z for INC-2026-12-013 (adagio RAM
+    exhaustion from MCP/peer process fan-out).
+  - INC-2026-12-013 landed in dot-agents:
+    - 0.15.4: Job Object launch shim `mcp_launch.py` and the ProcReaper backstop;
+    - 0.15.7: CLI generators point at shared HTTP singletons;
+    - 0.15.8: peers as HTTP singletons.
+    ProcReaper switched to `--apply` on 2026-12-21.
+  - 0.15.6 turned telemetry content capture ON for Claude Code, Codex and Copilot CLI. It is the
+    companion of agentography 0.8.1.
+  - tracedeck-app crashed 10× that day on unhandled watcher `ENOMEM` errors (plan item S7).
+- 2026-12-21: the owner made agentography the SSoT. Three Sonnet kb-curators consolidated every
+  agentography/tracecap/tracedeck/OTel kb note into `projects/agentography/`, with manifests in
+  `kb-consolidation-2026-12-21/`. A fourth recorded the session's runs in the run ledgers.
+  Continuity was refreshed (PR #9) and a handoff was written for a fresh session in this repo.
+  D1–D5 remain open with the owner.
+
 ## 2026-12-06 → 2026-12-08 — Claude Code (Opus 5.5), adagio session bf4a05a5 (lead) + agents A–H
 - 2026-12-06: tracedeck + tracecap extracted from zautke/dot-agents with full history
   (`git filter-repo`; initial commit 02a7fd3). Agents in worktrees:

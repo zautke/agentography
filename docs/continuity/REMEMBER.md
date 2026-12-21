@@ -30,3 +30,23 @@ rewritten away.
 - tracedeck UI and API share host port **14551** (container 14550); there is no host listener on 14550.
 - Never probe `GET /api/stream` without `session=`/`since=` against production: it replays every
   session (110 MB in 6 s) and freezes the server for about 48 s (self-recovers, no restart).
+
+## 2026-12-21
+- Correction to the 2026-12-08 version rule: the org rule since then is PATCH+1 per task merge into
+  `development` (`build_stamp.py --prepare-merge`, then `--tag`), CHANGELOG in Keep a Changelog 1.1.0
+  with commit sub-bullets. 0.8.1 followed it. The three `tracedeck/**/package.json` must match.
+- Every script is ONE Python file for every OS (uv `--script`, PEP 723, argparse, short + long
+  switches, no positionals). No new `.sh`/`.ps1`; port existing ones when substantially changed
+  (supersedes the "`.ps1`/`.sh` twins" rule in the old handoff).
+- In Claude Code an OTel trace is ONE prompt turn (`claude_code.interaction` root span). The whole
+  conversation is `session.id`. It survives resume and compaction; only /clear mints a new one.
+- Claude captures carry no trace_id. Tempo has traces only since 2026-12-20 09:32Z.
+- The facsimile source of truth is the native transcript (`raw/transcript.jsonl` +
+  `raw/subagents/*`). Its parentUuid chain is complete; compaction links through `logicalParentUuid`.
+- Every capture currently shows twice: the legacy trace-capture sink and the tracecap sink.
+- The stream plane (`eventstream.py`, kind `stream`, stream tailer) is dead: 0 `eventstream.jsonl`
+  files in the sink.
+- The kb SSoT for this project is `projects/agentography/`. Notes elsewhere on the topic are
+  deprecated. Never cite or edit a note with a `⛔ DEPRECATED` banner.
+- Every run is recorded in the kb run ledger. The owner calls this mandatory, because it has
+  been skipped before.

@@ -19,3 +19,12 @@ Non-obvious learnings and reusable patterns. Append-only, dated.
   lockfile survived before the first image build.
 - Line endings: `* text=auto` alone does not give CRLF checkouts on a host whose
   `core.autocrlf=input`; the host config is half of the fix.
+
+## 2026-12-21
+- An unhandled `error` event on a chokidar `FSWatcher` (or a stream) kills a Node process just like
+  an uncaught exception. Under host RAM pressure the bind mount returns transient `ENOMEM`, and
+  tracedeck-app restarted 10× in one day. Every watcher and stream needs an `error` listener.
+- TanStack Virtual without `getItemKey` keys measurements by index. Trimming the front of the list
+  then reassigns cached heights to the wrong rows, so rows overlap. Key by a stable id.
+- When a deploy gate takes its version label from the cwd's `package.json`, run it from the
+  release worktree, or the reports are mislabelled (seen in wxt-prompt 2026-12-21).
