@@ -159,7 +159,7 @@ export function Transcript({
       <div className="flex h-8 shrink-0 items-center gap-3 border-b border-[var(--color-border-secondary)] px-3 text-[11px] text-[var(--color-text-tertiary)]">
         <span className="font-mono">
           {loaded}
-          {total !== null ? ` / ${total}` : ""} records · {turnIds.length} turns
+          {total !== null && total > loaded ? ` / ${total}` : ""} records · {turnIds.length} turns
         </span>
         {fax?.loading && <span>loading…</span>}
         {fax?.error && (

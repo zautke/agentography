@@ -262,7 +262,7 @@ export class SessionRegistry extends EventEmitter {
       const lastTs = tsList((s) => s.lastTs).at(-1) ?? null;
       const status = g.every((s) => s.status === "ended")
         ? "ended"
-        : lastTs !== null && now - Date.parse(lastTs) > this.idleAfterMs
+        : lastTs === null || now - Date.parse(lastTs) > this.idleAfterMs // no event ever: not live
           ? "idle"
           : "live";
       const ix = pick((s) => s.index);

@@ -71,7 +71,7 @@ export default function App() {
   // Keyboard map (W7).
   useEffect(() => {
     function onKey(e: KeyboardEvent): void {
-      const action = keyAction({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, inEditable: isEditableTarget(e.target) });
+      const action = keyAction({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, inEditable: isEditableTarget(e.target), inTree: e.target instanceof HTMLElement && e.target.closest("[role=tree]") !== null });
       if (!action) return;
       const nav = getLensNav();
       switch (action) {

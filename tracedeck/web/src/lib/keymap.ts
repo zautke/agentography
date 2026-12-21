@@ -21,8 +21,11 @@ export interface KeyInput {
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
-  /** Focus is in a text field, tree or menu that handles its own keys. */
+  /** Focus is in a text field, menu or dialog that handles its own keys. */
   inEditable: boolean;
+  /** Focus is in the sidebar tree, which owns the arrow keys only: clicking a
+   *  conversation leaves focus there, and j/k/g must work right after. */
+  inTree?: boolean;
 }
 
 export const KEY_HELP: ReadonlyArray<[string, string]> = [
@@ -56,6 +59,7 @@ export function keyAction(e: KeyInput): KeyAction | null {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") return "palette";
   if (e.key === "Escape") return "up"; // Esc also leaves a text field
   if (e.inEditable || e.ctrlKey || e.metaKey || e.altKey) return null;
+  if (e.inTree && e.key.startsWith("Arrow")) return null;
   return PLAIN[e.key] ?? null;
 }
 
@@ -97,5 +101,5 @@ export function isEditableTarget(t: EventTarget | null): boolean {
   if (t.isContentEditable) return true;
   const tag = t.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  return Boolean(t.closest("[role=tree],[role=menu],[role=dialog]"));
+  return Boolean(t.closest("[role=menu],[role=dialog]"));
 }

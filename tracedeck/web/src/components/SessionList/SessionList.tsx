@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useSessionListState } from "../../stores/hooks";
-import { getSessionStore } from "../../stores/registry";
 import { makeSessionKey } from "../../lib/sessionKey";
 import type { SessionSummary } from "../../types/dashEvent";
 import { Badge } from "../shared/Badge";
@@ -21,10 +20,7 @@ import {
 import { buildPath } from "../../lib/route";
 
 const RELATIVE_TICK_MS = 30_000;
-function agentCountOf(sink: SessionSummary["sink"], sessionId: string): number {
-  const entry = getSessionStore(makeSessionKey(sink, sessionId));
-  return entry ? entry.store.getState().agentEvents.size : 0;
-}
+
 
 // ---------------------------------------------------------------------------
 // Filter / view state (persisted to localStorage as one blob)
@@ -234,7 +230,7 @@ export function SessionList({ projectId = null }: { projectId?: string | null })
         </td>
         <td className="px-4 py-2.5 font-mono text-xs text-[var(--color-text-secondary)]">{s.lastSeq}</td>
         <td className="px-4 py-2.5 font-mono text-xs text-[var(--color-text-secondary)]">
-          {agentCountOf(s.sink, s.sessionId)}
+          {s.counts?.agents ?? "—"}
         </td>
       </tr>
     );

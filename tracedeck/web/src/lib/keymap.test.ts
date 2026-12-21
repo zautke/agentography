@@ -35,6 +35,9 @@ describe("keyAction", () => {
   // Negative tests: PASS = exactly null (no action fires).
   it("NEGATIVE: plain keys are ignored while typing", () => {
     expect(keyAction(k("j", { inEditable: true }))).toBeNull();
+    // The tree keeps its arrows; every other key works right after a click there.
+    expect(keyAction(k("ArrowLeft", { inTree: true }))).toBeNull();
+    expect(keyAction(k("g", { inTree: true }))).toBe("first");
     expect(keyAction(k("/", { inEditable: true }))).toBeNull();
   });
 

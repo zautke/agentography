@@ -178,6 +178,17 @@ describe("facsimile sources (Codex P2, PR #13)", () => {
     await vi.waitFor(() => expect(seen).toEqual([{ uuid: "a3", turnId: "p2" }]));
   });
 
+  it("lists a session that never had an event as idle, not live", async () => {
+    mkdirSync(path.join(root, "empty", "never"), { recursive: true });
+    const reg = new SessionRegistry(path.join(root, "empty"), path.join(root, "legacy-absent"), IDLE_MS);
+    await reg.start();
+    try {
+      expect(reg.listSessions().map((s) => [s.lastTs, s.status])).toEqual([[null, "idle"]]);
+    } finally {
+      await reg.stop();
+    }
+  });
+
   it("announces a session list change when a quiet session turns idle, and only then (Codex P2, PR #13)", async () => {
     const IDLE = 300;
     const reg = new SessionRegistry(path.join(root, "idle"), path.join(root, "legacy-absent"), IDLE);
