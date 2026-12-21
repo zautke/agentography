@@ -3,7 +3,8 @@ name: tracedeck
 services:
   app:
     build:
-      context: .
+      context: ..
+      dockerfile: tracedeck/Dockerfile
       args:
         GRAFANA_PORT: ${GRAFANA_PORT}
         GRAFANA_DASH_METRICS_UID: ${GRAFANA_DASH_METRICS_UID}
@@ -14,7 +15,7 @@ services:
       TRACEDECK_SERVER_PORT: 14550
       TRACE_DIR: /traces/current
       TRACE_ROOT: /traces/legacy
-      WEB_ROOT: /app/web/dist
+      WEB_ROOT: /app/tracedeck/web/dist
       # History in memory is bounded (MAX_EVENTS x MAX_HYDRATED); the boot scan
       # indexes head/tail windows only (INC-2026-12-008). The cap is headroom
       # left from the 2026-09-18 heap crash loop, when boot drained every file.
