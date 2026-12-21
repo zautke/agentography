@@ -26,35 +26,20 @@ export const MAX_CLIENT_LAG_BYTES = 8 * 1024 * 1024;
  *  measured on the bench after the hydrate fix (2026-12-11). */
 const REPLAY_SLICE_BYTES = 1024 * 1024;
 
-/** A frame's identity for dedup: `sink:sessionId:seq`, or
- *  `sink:sessionId:stream:lineNo` for a Plane-2 stream line, whose numbering
- *  is independent of events.jsonl seq. One namespace for both let stream line
- *  9 collide with event 9 in the dedup set (Codex P2, PR #8). */
+/** A frame's identity and SSE `id:` (sse-protocol.md §2): `sink:sessionId:seq`.
+ *  Last-Event-ID resumes that session after `seq`. */
 function frameId(e: DashEvent): string {
-  return `${e.sink}:${e.sessionId}:${e.kind === "stream" ? "stream:" : ""}${e.seq}`;
+  return `${e.sink}:${e.sessionId}:${e.seq}`;
 }
 
-/** Last delivered position in each of a session's two files. */
 interface Cursor {
   key: string;
-  event?: number | undefined;
-  stream?: number | undefined;
-}
-
-/** A frame's SSE `id:` (sse-protocol.md §2) carries the session's cursor in
- *  BOTH files: `sink:sessionId[:seq][:stream:lineNo]`, a part left out when
- *  nothing from that file was delivered. Last-Event-ID then resumes each file
- *  on its own. A single frame id cannot: a cold reload rebuilds history as
- *  events then stream lines, not in the order they were delivered, so
- *  resuming "after frame X" in that array skipped events (Codex P2, PR #8). */
-function wireId(c: Cursor): string {
-  return `${c.key}${c.event === undefined ? "" : `:${c.event}`}${c.stream === undefined ? "" : `:stream:${c.stream}`}`;
+  seq: number;
 }
 
 function parseLastEventId(raw: string | undefined): Cursor | null {
-  const m = raw ? /^([^:]+:[^:]+)(?::(\d+))?(?::stream:(\d+))?$/.exec(raw.trim()) : null;
-  if (!m || (m[2] === undefined && m[3] === undefined)) return null;
-  return { key: m[1] as string, event: m[2] === undefined ? undefined : Number(m[2]), stream: m[3] === undefined ? undefined : Number(m[3]) };
+  const m = raw ? /^([^:]+:[^:]+):(\d+)$/.exec(raw.trim()) : null;
+  return m ? { key: m[1] as string, seq: Number(m[2]) } : null;
 }
 
 /** `since` is a comma-separated list of cursors. sse-protocol.md §1 defines the
@@ -160,22 +145,11 @@ export function registerSseRoute(app: Hono, registry: SessionRegistry): void {
       };
 
       const sentIds = new Set<string>();
-      // Starts from the resumed cursor, so a frame from one file still
-      // carries the other file's position from the previous connection.
-      const cursors = new Map<string, Cursor>(resume ? [[resume.key, { ...resume }]] : []);
       const writeDashEvent = (e: DashEvent): Promise<void> => {
         const fid = frameId(e);
         if (sentIds.has(fid)) return Promise.resolve();
         sentIds.add(fid);
-        const key = `${e.sink}:${e.sessionId}`;
-        const c = cursors.get(key) ?? { key };
-        cursors.set(key, c);
-        // The last frame sent, not the highest: a client dropped mid-replay,
-        // after a live event went out ahead of that replay, resumes the
-        // replay's remainder and gets the live event again.
-        if (e.kind === "stream") c.stream = e.seq;
-        else c.event = e.seq;
-        return send({ event: e.kind === "marker" ? "marker" : "event", id: wireId(c), data: JSON.stringify(e) });
+        return send({ event: e.kind === "marker" ? "marker" : "event", id: fid, data: JSON.stringify(e) });
       };
 
       // Buffer live events until backlog replay finishes, so nothing arriving
@@ -208,11 +182,7 @@ export function registerSseRoute(app: Hono, registry: SessionRegistry): void {
         const cursor = since.byKey.get(key) ?? since.bySessionId.get(sessionId);
         let backlog: DashEvent[];
         if (resume?.key === key) {
-          // Each file resumes after its own cursor; a file with no cursor had
-          // nothing delivered, so all of it is new.
-          const after = (pos: number | undefined, seq: number): boolean => pos === undefined || seq > pos;
-          const all = await registry.fullHistory(sink, sessionId);
-          backlog = all.filter((e) => after(e.kind === "stream" ? resume.stream : resume.event, e.seq));
+          backlog = await registry.historySince(sink, sessionId, resume.seq);
         } else if (cursor !== undefined) {
           backlog = await registry.historySince(sink, sessionId, cursor);
         } else {

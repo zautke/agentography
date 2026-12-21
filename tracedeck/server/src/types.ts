@@ -40,7 +40,7 @@ export const DashEvent = z.object({
   sessionId: z.string(),
   seq: z.number().int().min(0),
   ts: z.string(),
-  kind: z.enum(["hook", "line", "marker", "stream"]),
+  kind: z.enum(["hook", "line", "marker"]),
   event: z.string().nullable(),
   toolName: z.string().nullable(),
   cwd: z.string().nullable(),

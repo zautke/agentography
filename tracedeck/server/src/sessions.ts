@@ -12,7 +12,6 @@ import {
   mergeLegacyEnvelopes,
   parseLegacyLine,
   parseTracecapLine,
-  tracecapStreamToDashEvent,
   tracecapToDashEvent,
   type LegacyEnvelope,
 } from "./adapter.js";
@@ -33,24 +32,21 @@ interface SessionState {
   history: DashEvent[]; // seq-ordered, per session — serves `since=` catch-up
   seqIndex: Map<number, unknown>; // seq -> raw payload, for /raw?seq=
   legacyTailers?: { events: FileTailer; control: FileTailer };
-  tracecapTailers?: { events: FileTailer; stream: FileTailer };
-  streamLineNo: number;
+  tracecapTailers?: { events: FileTailer };
   /** False once history+seqIndex have been released to bound total memory.
    *  Metadata (cwd/startedAt/lastTs/lastSeq/agentKind) survives release, so a
    *  released session still appears correctly in the session list. */
   hydrated: boolean;
   /** Monotonic counter marking the last hydrate, for LRU eviction. */
   hydratedAt: number;
-  /** Set while a disk load re-reads history: events up to `seq`, and stream
-   *  lines starting before byte `streamBytes`, were already announced (emitted
-   *  live, or listed by the boot index) and are recorded but not re-emitted.
+  /** Set while a disk load re-reads history: events up to `seq` were already
+   *  announced (emitted live, or listed by the boot index) and are recorded but
+   *  not re-emitted.
    *  Anything past them was appended since and is emitted, as the load
    *  consumes it and the watcher's next poll will find nothing (Codex P2,
    *  PR #8). Per session: a global flag let one session's load swallow every
    *  other session's live events. */
-  replayThrough: { seq: number; streamBytes: number } | null;
-  /** End of the last eventstream.jsonl line announced, in bytes. */
-  streamBytes: number;
+  replayThrough: { seq: number } | null;
   /** The in-flight disk load, shared by every concurrent reader. */
   loading?: Promise<void> | undefined;
 }
@@ -262,12 +258,8 @@ export class SessionRegistry extends EventEmitter {
         control: new FileTailer(path.join(state.dir, "control.jsonl")),
       };
     } else {
-      state.tracecapTailers = {
-        events: new FileTailer(path.join(state.dir, "events.jsonl")),
-        stream: new FileTailer(path.join(state.dir, "eventstream.jsonl")),
-      };
+      state.tracecapTailers = { events: new FileTailer(path.join(state.dir, "events.jsonl")) };
     }
-    state.streamLineNo = 0;
   }
 
   /** Ensures a released (or boot-indexed, never-read) session holds its
@@ -287,7 +279,7 @@ export class SessionRegistry extends EventEmitter {
   /** Fills a session's history window from disk without holding the event
    *  loop. tracecap events.jsonl is read backward to its last MAX_EVENTS lines
    *  (the ring would keep only those anyway) and its tailer resumes at the
-   *  window's end; the rest (eventstream.jsonl, legacy files) drains one batch
+   *  window's end; legacy files drain one batch
    *  per event-loop turn. A cold open used to drain the whole file
    *  synchronously: ~40 ms per MB, 140 s for a 3.55 GB session, with every
    *  client and /healthz frozen (tolerance sweep 2026-12-11).
@@ -297,16 +289,12 @@ export class SessionRegistry extends EventEmitter {
    *  appended since are emitted (replayThrough). `emit` true: a live arrival,
    *  streamed to clients now. */
   private async load(state: SessionState, emit: boolean): Promise<void> {
-    state.replayThrough = emit ? null : { seq: state.lastSeq, streamBytes: state.streamBytes };
+    state.replayThrough = emit ? null : { seq: state.lastSeq };
     try {
       if (state.sink === "tracecap") {
         const eventsPath = path.join(state.dir, "events.jsonl");
         const window = await readTailLines(eventsPath, MAX_EVENTS);
-        state.tracecapTailers = {
-          events: new FileTailer(eventsPath, undefined, undefined, window.end, window.ino),
-          stream: new FileTailer(path.join(state.dir, "eventstream.jsonl")),
-        };
-        state.streamLineNo = 0;
+        state.tracecapTailers = { events: new FileTailer(eventsPath, undefined, undefined, window.end, window.ino) };
         let parsed = 0;
         for (const text of window.lines) {
           const rec = parseTracecapLine(text);
@@ -424,11 +412,9 @@ export class SessionRegistry extends EventEmitter {
       agentKind: null,
       history: [],
       seqIndex: new Map(),
-      streamLineNo: 0,
       hydrated: false,
       hydratedAt: ++this.hydrateClock,
       replayThrough: null,
-      streamBytes: 0,
     };
     this.sessions.set(k, state);
     // A session discovered by the boot scan is cold by definition: nothing is
@@ -465,7 +451,7 @@ export class SessionRegistry extends EventEmitter {
    *  seq-ordered. Reads O(window) per file, never the whole file. */
   private indexMetadata(state: SessionState): void {
     const file = (name: string) => path.join(state.dir, name);
-    const sources: [string, (text: string) => DashEvent | null, boolean][] =
+    const sources: [string, (text: string) => DashEvent | null][] =
       state.sink === "legacy"
         ? (["events", "control"] as const).map((kind) => [
             file(`${kind}.jsonl`),
@@ -473,7 +459,6 @@ export class SessionRegistry extends EventEmitter {
               const env = parseLegacyLine(text, kind);
               return env ? legacyToDashEvent(env) : null;
             },
-            false,
           ])
         : [
             [
@@ -482,16 +467,9 @@ export class SessionRegistry extends EventEmitter {
                 const rec = parseTracecapLine(text);
                 return rec ? tracecapToDashEvent(rec) : null;
               },
-              false,
-            ],
-            [
-              file("eventstream.jsonl"),
-              (text) =>
-                tracecapStreamToDashEvent(text, state.sessionId, 0, file("eventstream.jsonl"), new Date().toISOString()),
-              true,
             ],
           ];
-    for (const [filePath, toDash, isStream] of sources) {
+    for (const [filePath, toDash] of sources) {
       for (const text of readEdgeLines(filePath, "head")) {
         const e = toDash(text);
         if (!e) continue;
@@ -502,20 +480,10 @@ export class SessionRegistry extends EventEmitter {
       for (const text of readEdgeLines(filePath, "tail")) {
         const e = toDash(text);
         if (!e) continue;
-        if (isStream) {
-          state.lastTs = e.ts;
-        } else if (e.seq >= state.lastSeq) {
+        if (e.seq >= state.lastSeq) {
           state.lastSeq = e.seq;
           state.lastTs = e.ts;
         }
-      }
-    }
-    // Indexed lines count as announced, as lastSeq does for events.jsonl.
-    if (state.sink === "tracecap") {
-      try {
-        state.streamBytes = Math.max(state.streamBytes, statSync(file("eventstream.jsonl")).size);
-      } catch {
-        // no stream file yet
       }
     }
   }
@@ -654,40 +622,22 @@ export class SessionRegistry extends EventEmitter {
       return ev.more || ct.more;
     }
     if (state.sink === "tracecap" && state.tracecapTailers) {
-      const { events, stream } = state.tracecapTailers;
-      const ev = events.poll();
+      const ev = state.tracecapTailers.events.poll();
       for (const line of ev.lines) {
         const rec = parseTracecapLine(line.text);
         if (!rec) continue;
         const dashEvent = tracecapToDashEvent(rec);
         if (dashEvent) this.recordAndEmit(state, dashEvent);
       }
-      if (ev.more) return true;
-      const st = stream.poll();
-      for (const line of st.lines) {
-        const lineNo = state.streamLineNo++;
-        const dashEvent = tracecapStreamToDashEvent(
-          line.text,
-          state.sessionId,
-          lineNo,
-          path.join(state.dir, "eventstream.jsonl"),
-          new Date().toISOString(),
-        );
-        if (dashEvent) this.recordAndEmit(state, dashEvent, line.byteOffset);
-      }
-      return st.more;
+      return ev.more;
     }
     return false;
   }
 
-  /** `streamByte`: the line's byte offset in eventstream.jsonl, for a stream
-   *  event (its seq is a line number, not an events.jsonl seq). */
-  private recordAndEmit(state: SessionState, dashEvent: DashEvent, streamByte?: number): void {
+  private recordAndEmit(state: SessionState, dashEvent: DashEvent): void {
     const r = state.replayThrough;
-    const announced =
-      r !== null && (streamByte === undefined ? dashEvent.seq <= r.seq : streamByte < r.streamBytes);
-    if (streamByte === undefined) state.lastSeq = Math.max(state.lastSeq, dashEvent.seq);
-    else state.streamBytes = Math.max(state.streamBytes, streamByte + 1);
+    const announced = r !== null && dashEvent.seq <= r.seq;
+    state.lastSeq = Math.max(state.lastSeq, dashEvent.seq);
     if (state.cwd === null && dashEvent.cwd) state.cwd = dashEvent.cwd;
     if (state.startedAt === null) state.startedAt = dashEvent.ts;
     state.lastTs = dashEvent.ts;
