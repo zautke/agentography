@@ -8,6 +8,7 @@
   - 114 · [620acce](https://github.com/zautke/agentography/commit/620acce40d60edd478d75e9c4635733392c2367d) docs(changelog): task bullet for feat/tracedeck-consolidation-ui-overhaul
   - 115 · [1cb01af](https://github.com/zautke/agentography/commit/1cb01af30058fdcbec31b8a8faba24cdf4ffbe84) docs(continuity): record owner answers D1-D5 and workstream M1
   - 116 · [ca07510](https://github.com/zautke/agentography/commit/ca0751029127f372e2147eba65460a434e13ee1b) fix(server): handle watcher and tailer errors with backoff retry (S7)
+  - 117 · [030ecb4](https://github.com/zautke/agentography/commit/030ecb41ec32ef60d3c403d810f9044d9c2c12ad) fix(web): stable virtualizer keys so trimmed lanes stop overlapping (W1)
 
 ## [0.8.2] - 2026-12-20
 

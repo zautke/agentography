@@ -50,9 +50,16 @@ notes carry a `⛔ DEPRECATED 2026-12-21 — SSoT is …` banner.
     after the ADR-capture-port parity check.
   - D4 APPROVED: delete the stream plane (C2).
   - D5 APPROVED: defer renaming `tracecap/` past this window.
-- Task branch `feat/tracedeck-consolidation-ui-overhaul` off `development` (28c3347).
-  Sub-branches `feat/tracedeck-consolidation-ui-overhaul--{server,web,consolidation,m1}`,
-  worktrees under `.worktrees/`.
+- Task branch `feat/tracedeck-consolidation-ui-overhaul` off `development` (28c3347), draft
+  PR #10. Sub-branches `feat/tracedeck-consolidation-ui-overhaul--{server,web,consolidation,m1}`,
+  worktrees under `.worktrees/`, each with its own PR into the task branch.
+- Done on the task branch (2026-12-21, tests green, mutants killed; NOT yet deployed or
+  live-verified): S7 `ca07510` (watcher `error` handler, backoff rescan, transient poll retry,
+  legacy no-drop) and W1 `030ecb4` (getItemKey, anchorTo/followOnAppend, react-virtual 3.15.4).
+- M1 PR #11 (`--m1`, head 2be0fc2): `packages/schema/semantic-map.json`, 163 entries (70 A /
+  93 B), test 10/10. Open: fintech-marketplace pointer PR.
+- Agents launched ~10:15Z: td-server (S1–S6 + C2 server, Opus), td-web (W2–W7, Opus),
+  td-consolidation (C1–C5, Sonnet). Each opens a draft PR into the task branch.
 
 ### kb consolidation (started 2026-12-21 ~06:00Z)
 - Three kb-curator agents searched all of master-kb (and the other kb projects) for
@@ -67,8 +74,11 @@ notes carry a `⛔ DEPRECATED 2026-12-21 — SSoT is …` banner.
 2. Read the three consolidation manifests. Finish the hub integration if it is missing.
    Repo-side "blocked off" items listed under "Outside kb" (e.g. zautke/trace-capture) need
    their own decision.
-3. Execute the plan per D2, starting with W1 (virtualizer overlap fix) and S7 (watcher error
-   handling): both are small, verified-root-cause fixes.
+3. (W1 and S7 done.) Integrate the sub-branch PRs into the task branch as each one lands
+   (Codex review first; resolve lockfile conflicts by re-running pnpm install). Then deploy,
+   run the live Chrome check (W1 overlap, facsimile, tree, menus), get Codex review on #10,
+   and release with `build_stamp.py --prepare-merge`, the three package.json bumped, and the
+   four release surfaces.
 
 ## Do not
 - Probe `GET /api/stream` without `session=`/`since=` against production.
