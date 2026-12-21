@@ -1,0 +1,1941 @@
+{
+ "header": {
+  "title": "agentography canonical OTel semantic map (SSoT)",
+  "map_version": "0.1.0",
+  "date_checked": "2026-12-21",
+  "semconv": {
+   "genai": {
+    "repo": "https://github.com/open-telemetry/semantic-conventions-genai",
+    "ref": "main@2c35770 (2026-12-19)",
+    "schema_url": "https://opentelemetry.io/schemas/semconv-genai-dev/0.2.0-unreleased",
+    "latest_release": "v0.1.0 (2026-11-21)",
+    "stability": "development",
+    "depends_on": "semantic-conventions v1.46.0"
+   },
+   "core": {
+    "repo": "https://github.com/open-telemetry/semantic-conventions",
+    "ref": "v1.46.0 (2026-12-14)",
+    "note": "core docs/gen-ai and model/gen-ai/deprecated record the move; session.* moved to semantic-conventions-client-side"
+   }
+  },
+  "verified_via": [
+   "GitHub raw model YAML at the refs above (semconv-snapshot.json)",
+   "Context7 /open-telemetry/semantic-conventions-genai (CHANGELOG v0.1.0, metrics registry)",
+   "https://code.claude.com/docs/en/monitoring-usage (Claude Code signals)",
+   "live Tempo/Prometheus on adagio.local (fixtures/)"
+  ],
+  "classes": {
+   "A": "mirrors (same name) or is equated to (different name) an OTel semconv name",
+   "B": "custom: outside the spec, carried by the org or vendor"
+  },
+  "signals": [
+   "span",
+   "attribute",
+   "event",
+   "metric",
+   "log"
+  ],
+  "match": "exact unless match=prefix (namespace entry)",
+  "counts": {
+   "entries": 163,
+   "A": 70,
+   "B": 93
+  }
+ },
+ "entries": [
+  {
+   "name": "agent_id",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.agent.id",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "agy.execution.num",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "B",
+   "custom_reason": "agy execution counter"
+  },
+  {
+   "name": "agy.fully_idle",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "B",
+   "custom_reason": "agy idle flag at Stop"
+  },
+  {
+   "name": "agy.hook.event",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "B",
+   "custom_reason": "agy hook event that produced the span"
+  },
+  {
+   "name": "agy.initial_num_steps",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "B",
+   "custom_reason": "steps before this invocation"
+  },
+  {
+   "name": "agy.invocation.num",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "B",
+   "custom_reason": "agy invocation counter"
+  },
+  {
+   "name": "agy.root_conversation.id",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "B",
+   "custom_reason": "root of the conversation tree; semconv has only gen_ai.conversation.id"
+  },
+  {
+   "name": "agy.step.index",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "B",
+   "custom_reason": "agy step index"
+  },
+  {
+   "name": "agy.termination_reason",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "B",
+   "custom_reason": "agy stop reason (semconv finish_reasons is per response)"
+  },
+  {
+   "name": "agy.transcript.row",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "B",
+   "custom_reason": "verbatim transcript row (model output / tool result); agy field names, not semconv messages"
+  },
+  {
+   "name": "agy.usage.input_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.input_tokens",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "agy's raw uncached figure, kept for reconciliation; gen_ai.usage.input_tokens carries the semconv total"
+  },
+  {
+   "name": "ai.",
+   "signal": "attribute",
+   "emitters": [
+    "opencode"
+   ],
+   "class": "B",
+   "custom_reason": "Vercel AI SDK namespace emitted by OpenCode; collector strips ai.prompt / ai.prompt.messages",
+   "match": "prefix"
+  },
+  {
+   "name": "anthropic.custom_base_url",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Anthropic-specific gateway URL; no semconv equivalent"
+  },
+  {
+   "name": "anthropic.mcp.server.name",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "vendor-prefixed MCP server name; semconv mcp.* registry has no server-name attribute"
+  },
+  {
+   "name": "anthropic.plan",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Anthropic subscription plan; no semconv equivalent"
+  },
+  {
+   "name": "anthropic.provider",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Anthropic routing provider (first-party/Bedrock/Vertex); finer than gen_ai.provider.name"
+  },
+  {
+   "name": "attempt",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "attribute of Claude Code span events (tool.output, gen_ai.request.attempt); vendor content fields"
+  },
+  {
+   "name": "bash_argv0",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Bash tool argv[0]; vendor detail"
+  },
+  {
+   "name": "bash_command",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "attribute of Claude Code span events (tool.output, gen_ai.request.attempt); vendor content fields"
+  },
+  {
+   "name": "bash_command_class",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Bash command classification; vendor detail"
+  },
+  {
+   "name": "cache_creation_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.cache_write.input_tokens",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "semconv's older name gen_ai.usage.cache_creation.input_tokens is deprecated"
+  },
+  {
+   "name": "cache_miss_cause",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "prompt-cache diagnostics; vendor detail"
+  },
+  {
+   "name": "cache_outcome",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "prompt-cache diagnostics; vendor detail"
+  },
+  {
+   "name": "cache_read_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.cache_read.input_tokens",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "cache_ttl",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "prompt-cache TTL (5m/1h); vendor detail"
+  },
+  {
+   "name": "canonical_model",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "normalised model id; semconv only has request/response model"
+  },
+  {
+   "name": "client_request_id",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "attribute of Claude Code span events (tool.output, gen_ai.request.attempt); vendor content fields"
+  },
+  {
+   "name": "codex.",
+   "signal": "attribute",
+   "emitters": [
+    "codex"
+   ],
+   "class": "B",
+   "custom_reason": "Codex native OTel namespace (logs/traces); vendor-owned",
+   "match": "prefix"
+  },
+  {
+   "name": "content",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "attribute of Claude Code span events (tool.output, gen_ai.request.attempt); vendor content fields"
+  },
+  {
+   "name": "cost_usd",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "cost is not in semconv"
+  },
+  {
+   "name": "decision",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "permission decision; no semconv attribute"
+  },
+  {
+   "name": "diff",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "attribute of Claude Code span events (tool.output, gen_ai.request.attempt); vendor content fields"
+  },
+  {
+   "name": "duration_ms",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "span duration duplicated as attribute; semconv uses span timing"
+  },
+  {
+   "name": "effort",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.request.reasoning.level",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "error",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "error message text; semconv uses error.type + span status"
+  },
+  {
+   "name": "error.type",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code",
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "error.type",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "stable"
+   }
+  },
+  {
+   "name": "error_class",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "vendor error class; semconv error.type is the coarse type"
+  },
+  {
+   "name": "file_path",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "attribute of Claude Code span events (tool.output, gen_ai.request.attempt); vendor content fields"
+  },
+  {
+   "name": "first_content_ms",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "first content latency; semconv has only time_to_first_chunk"
+  },
+  {
+   "name": "full_command",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "full Bash command (content-gated); no semconv attribute"
+  },
+  {
+   "name": "gen_ai.agent.id",
+   "signal": "attribute",
+   "emitters": [
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.agent.id",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.agent.name",
+   "signal": "attribute",
+   "emitters": [
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.agent.name",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.conversation.compacted",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.conversation.compacted",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.conversation.id",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code",
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.conversation.id",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.input.messages",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.input.messages",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.operation.name",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code",
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.operation.name",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.provider.name",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.provider.name",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.request.max_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.request.max_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.request.model",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.request.model",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.request.reasoning.level",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.request.reasoning.level",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.request.stream",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.request.stream",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.response.finish_reasons",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.response.finish_reasons",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.response.id",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.response.id",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.response.model",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.response.model",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.response.time_to_first_chunk",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.response.time_to_first_chunk",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.system",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.system",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development",
+    "deprecated": {
+     "note": "Replaced by `gen_ai.provider.name`, which has moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+     "reason": "uncategorized"
+    }
+   }
+  },
+  {
+   "name": "gen_ai.tool.call.arguments",
+   "signal": "attribute",
+   "emitters": [
+    "agy"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.tool.call.arguments",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.tool.call.id",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.tool.call.id",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.tool.definitions",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.tool.definitions",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.tool.name",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code",
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.tool.name",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.tool.type",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.tool.type",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.usage.cache_creation_input_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "collector"
+   ],
+   "class": "B",
+   "custom_reason": "NON-semconv spelling written by collector.langfuse.yaml for Langfuse; semconv name is gen_ai.usage.cache_write.input_tokens"
+  },
+  {
+   "name": "gen_ai.usage.cache_read.input_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.cache_read.input_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.usage.cache_read_input_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "collector"
+   ],
+   "class": "B",
+   "custom_reason": "NON-semconv spelling written by collector.langfuse.yaml for Langfuse; semconv name is gen_ai.usage.cache_read.input_tokens"
+  },
+  {
+   "name": "gen_ai.usage.cache_write.input_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.cache_write.input_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.usage.input_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.input_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.usage.output_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.output_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.usage.reasoning.output_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.reasoning.output_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "github.copilot.",
+   "signal": "attribute",
+   "emitters": [
+    "legacy-hook"
+   ],
+   "class": "B",
+   "custom_reason": "copilot-otel-bridge hook namespace (hook lifecycle, links, session metadata); no semconv equivalent",
+   "match": "prefix"
+  },
+  {
+   "name": "host.arch",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "host.arch",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "host.name",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "host.name",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "input_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.input_tokens",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "Claude Code value EXCLUDES cache reads/writes; semconv includes them"
+  },
+  {
+   "name": "interaction.duration_ms",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "interaction duration as attribute"
+  },
+  {
+   "name": "interaction.sequence",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "turn ordinal within session; no semconv attribute"
+  },
+  {
+   "name": "langfuse.observation.input",
+   "signal": "attribute",
+   "emitters": [
+    "collector"
+   ],
+   "class": "B",
+   "custom_reason": "Langfuse ingest contract (overlay only)"
+  },
+  {
+   "name": "langfuse.session.id",
+   "signal": "attribute",
+   "emitters": [
+    "collector"
+   ],
+   "class": "B",
+   "custom_reason": "Langfuse ingest contract (overlay only)"
+  },
+  {
+   "name": "langfuse.user.id",
+   "signal": "attribute",
+   "emitters": [
+    "collector"
+   ],
+   "class": "B",
+   "custom_reason": "Langfuse ingest contract (overlay only)"
+  },
+  {
+   "name": "llm_request.context",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "request context label (main/subagent/compact)"
+  },
+  {
+   "name": "model",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.request.model",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "organization.id",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Anthropic organisation id; no semconv attribute"
+  },
+  {
+   "name": "os.type",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "os.type",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "os.version",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "os.version",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "output",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "attribute of Claude Code span events (tool.output, gen_ai.request.attempt); vendor content fields"
+  },
+  {
+   "name": "output_tokens",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.usage.output_tokens",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "parent.source",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "what started the interaction"
+  },
+  {
+   "name": "query_source_safe",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "sanitised query source label"
+  },
+  {
+   "name": "queued_sends",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "queued user messages count"
+  },
+  {
+   "name": "request_id",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Anthropic API request id; not the response id"
+  },
+  {
+   "name": "server.address",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "server.address",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "stable"
+   }
+  },
+  {
+   "name": "server.port",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "server.port",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "stable"
+   }
+  },
+  {
+   "name": "service.name",
+   "signal": "attribute",
+   "emitters": [
+    "agy",
+    "claude-code",
+    "codex",
+    "copilot-cli",
+    "gemini-cli",
+    "legacy-hook",
+    "opencode"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "service.name",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "stable"
+   }
+  },
+  {
+   "name": "service.namespace",
+   "signal": "attribute",
+   "emitters": [
+    "legacy-hook"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "service.namespace",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "stable"
+   }
+  },
+  {
+   "name": "service.version",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "service.version",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "stable"
+   }
+  },
+  {
+   "name": "session.id",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "session.id",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development",
+    "deprecated": {
+     "note": "Moved to the [OpenTelemetry Client-Side semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-client-side).\n",
+     "reason": "uncategorized"
+    }
+   }
+  },
+  {
+   "name": "skill_name",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code skill name; no semconv attribute"
+  },
+  {
+   "name": "source",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "decision source (config/user)"
+  },
+  {
+   "name": "span.type",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "vendor span kind label"
+  },
+  {
+   "name": "speed",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "fast-mode flag"
+  },
+  {
+   "name": "stop_reason",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.response.finish_reasons",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "scalar; semconv is string[]"
+  },
+  {
+   "name": "subagent_type",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "subagent definition name; closest semconv gen_ai.agent.name is the agent's own name"
+  },
+  {
+   "name": "success",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "boolean outcome; semconv uses span status"
+  },
+  {
+   "name": "terminal.type",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "terminal emulator"
+  },
+  {
+   "name": "tool_name",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.tool.name",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "tool_name_safe",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "sanitised tool name"
+  },
+  {
+   "name": "tool_use_id",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.tool.call.id",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "ttft_ms",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.response.time_to_first_chunk",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "unit ms; semconv unit s"
+  },
+  {
+   "name": "user.account_id",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Anthropic account id (user.id carries the semconv value)"
+  },
+  {
+   "name": "user.account_uuid",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "user.id",
+    "relation": "equated",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development"
+   },
+   "note": "Claude account UUID; user.id also emitted"
+  },
+  {
+   "name": "user.email",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "user.email",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "user.id",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "user.id",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "user_prompt",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code",
+    "collector"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.input.messages",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "plain text; semconv is structured JSON messages"
+  },
+  {
+   "name": "user_prompt_length",
+   "signal": "attribute",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "prompt length in chars"
+  },
+  {
+   "name": "gen_ai.request.attempt",
+   "signal": "event",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code span event inside the gen_ai namespace but NOT defined by semconv"
+  },
+  {
+   "name": "tool.output",
+   "signal": "event",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code span event carrying tool output (content-gated)"
+  },
+  {
+   "name": "agent_id",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.agent.id",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "tracecap file envelope field (not OTLP)"
+  },
+  {
+   "name": "cwd",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "event",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "parent_tool_use_id",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "permission_mode",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "raw",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "seq",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "session_id",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.conversation.id",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "tracecap file envelope field (not OTLP)"
+  },
+  {
+   "name": "source",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "spawn_depth",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "tail_lineno",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "tail_source",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "tool_name",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.tool.name",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "tracecap file envelope field (not OTLP)"
+  },
+  {
+   "name": "transcript_path",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "ts",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "v",
+   "signal": "log",
+   "emitters": [
+    "tracecap"
+   ],
+   "class": "B",
+   "custom_reason": "tracecap events.jsonl envelope field (schema.py SCHEMA_VERSION 1); file record, not OTLP"
+  },
+  {
+   "name": "claude_code.active_time.total",
+   "signal": "metric",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code vendor metric; token.usage is closest to gen_ai.client.inference.usage.*"
+  },
+  {
+   "name": "claude_code.code_edit_tool.decision",
+   "signal": "metric",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code vendor metric; token.usage is closest to gen_ai.client.inference.usage.*"
+  },
+  {
+   "name": "claude_code.commit.count",
+   "signal": "metric",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code vendor metric; token.usage is closest to gen_ai.client.inference.usage.*"
+  },
+  {
+   "name": "claude_code.cost.usage",
+   "signal": "metric",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code vendor metric; token.usage is closest to gen_ai.client.inference.usage.*"
+  },
+  {
+   "name": "claude_code.lines_of_code.count",
+   "signal": "metric",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code vendor metric; token.usage is closest to gen_ai.client.inference.usage.*"
+  },
+  {
+   "name": "claude_code.pull_request.count",
+   "signal": "metric",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code vendor metric; token.usage is closest to gen_ai.client.inference.usage.*"
+  },
+  {
+   "name": "claude_code.session.count",
+   "signal": "metric",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code vendor metric; token.usage is closest to gen_ai.client.inference.usage.*"
+  },
+  {
+   "name": "claude_code.token.usage",
+   "signal": "metric",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "Claude Code vendor metric; token.usage is closest to gen_ai.client.inference.usage.*"
+  },
+  {
+   "name": "codex.",
+   "signal": "metric",
+   "emitters": [
+    "codex"
+   ],
+   "class": "B",
+   "custom_reason": "vendor-owned metric namespace, many instruments; mapped as one namespace",
+   "match": "prefix"
+  },
+  {
+   "name": "exec_server.",
+   "signal": "metric",
+   "emitters": [
+    "codex"
+   ],
+   "class": "B",
+   "custom_reason": "vendor-owned metric namespace, many instruments; mapped as one namespace",
+   "match": "prefix"
+  },
+  {
+   "name": "gemini_cli.",
+   "signal": "metric",
+   "emitters": [
+    "gemini-cli"
+   ],
+   "class": "B",
+   "custom_reason": "vendor-owned metric namespace, many instruments; mapped as one namespace",
+   "match": "prefix"
+  },
+  {
+   "name": "gen_ai.client.inference.duration",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.inference.duration",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.client.inference.operation.input_tokens",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.inference.operation.input_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.client.inference.operation.output_tokens",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.inference.operation.output_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.client.inference.time_to_first_chunk",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.inference.time_to_first_chunk",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.client.inference.usage.input_tokens",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.inference.usage.input_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.client.inference.usage.output_tokens",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.inference.usage.output_tokens",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.client.operation.duration",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli",
+    "gemini-cli"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.operation.duration",
+    "relation": "mirror",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   }
+  },
+  {
+   "name": "gen_ai.client.token.usage",
+   "signal": "metric",
+   "emitters": [
+    "gemini-cli"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.token.usage",
+    "relation": "mirror",
+    "version": "semantic-conventions v1.46.0",
+    "stability": "development",
+    "deprecated": {
+     "note": "Moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+     "reason": "uncategorized"
+    }
+   },
+   "note": "REPLACED in genai v0.1.0 by gen_ai.client.inference.operation.{input,output}_tokens (#374, #536); gemini-cli still emits it"
+  },
+  {
+   "name": "gen_ai.invoke_agent.duration",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "B",
+   "custom_reason": "Copilot CLI metric inside gen_ai.* but NOT in semconv (semconv has gen_ai.client.invoke_agent.duration)"
+  },
+  {
+   "name": "gen_ai.invoke_agent.inference_calls",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "B",
+   "custom_reason": "Copilot CLI metric inside gen_ai.* but NOT in semconv (semconv has gen_ai.client.invoke_agent.duration)"
+  },
+  {
+   "name": "gen_ai.invoke_agent.tool_calls",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "B",
+   "custom_reason": "Copilot CLI metric inside gen_ai.* but NOT in semconv (semconv has gen_ai.client.invoke_agent.duration)"
+  },
+  {
+   "name": "github_copilot.",
+   "signal": "metric",
+   "emitters": [
+    "copilot-cli"
+   ],
+   "class": "B",
+   "custom_reason": "vendor-owned metric namespace, many instruments; mapped as one namespace",
+   "match": "prefix"
+  },
+  {
+   "name": "ai.",
+   "signal": "span",
+   "emitters": [
+    "opencode"
+   ],
+   "class": "B",
+   "custom_reason": "Vercel AI SDK span names (OpenCode)",
+   "match": "prefix"
+  },
+  {
+   "name": "chat ",
+   "signal": "span",
+   "emitters": [
+    "agy"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.inference",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "prefix: '<operation> <target>' per semconv span naming",
+   "match": "prefix"
+  },
+  {
+   "name": "claude_code.hook",
+   "signal": "span",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "hook execution span; no semconv span"
+  },
+  {
+   "name": "claude_code.interaction",
+   "signal": "span",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.invoke_agent.internal",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "vendor span name; semconv names the span '<operation> <target>'"
+  },
+  {
+   "name": "claude_code.llm_request",
+   "signal": "span",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.client.inference",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "vendor span name; semconv names the span '<operation> <target>'"
+  },
+  {
+   "name": "claude_code.tool",
+   "signal": "span",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.execute_tool",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "vendor span name; semconv names the span '<operation> <target>'"
+  },
+  {
+   "name": "claude_code.tool.blocked_on_user",
+   "signal": "span",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "time waiting on a permission prompt; no semconv span"
+  },
+  {
+   "name": "claude_code.tool.execution",
+   "signal": "span",
+   "emitters": [
+    "claude-code"
+   ],
+   "class": "B",
+   "custom_reason": "inner tool execution; semconv has one execute_tool span"
+  },
+  {
+   "name": "execute_tool ",
+   "signal": "span",
+   "emitters": [
+    "agy"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.execute_tool",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "prefix: '<operation> <target>' per semconv span naming",
+   "match": "prefix"
+  },
+  {
+   "name": "invoke_agent ",
+   "signal": "span",
+   "emitters": [
+    "agy"
+   ],
+   "class": "A",
+   "semconv": {
+    "name": "gen_ai.invoke_agent.internal",
+    "relation": "equated",
+    "version": "semantic-conventions-genai main@2c35770 (schema semconv-genai-dev/0.2.0-unreleased)",
+    "stability": "development"
+   },
+   "note": "prefix: '<operation> <target>' per semconv span naming",
+   "match": "prefix"
+  }
+ ]
+}
