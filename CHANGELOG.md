@@ -1,6 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+## [0.8.1] - 2026-12-20
+
+### Changed
+
+- Content capture ON end to end: the collector no longer strips OpenCode prompts and the agy hook exports prompts, tool arguments and results (owner decision 2026-12-11; companion of zautke/dot-agents#79) (`feat/otel-content-capture-on`)
+  - 106 · [dbfabf3](https://github.com/zautke/agentography/commit/dbfabf378601d17f41fab375cf8b0e146a561480) Merge remote-tracking branch 'origin/development' into feat/otel-content-capture-on
+  - 94 · [8a38605](https://github.com/zautke/agentography/commit/8a38605ee0f21af930ac25933f8a5db513e74d51) feat(otel): export content; stop stripping it
+  - 95 · [98a986f](https://github.com/zautke/agentography/commit/98a986f8d93783c8ac08d02eb7300d4681e71de9) docs(otel): describe content capture, drop the prompt-stripping section
+  - 96 · [0f59270](https://github.com/zautke/agentography/commit/0f59270012e9bdae2e3959cf6aba3f7f31b6f703) docs(runbook): formal cutover procedure for OTel content capture
+  - 107 · [022b8ac](https://github.com/zautke/agentography/commit/022b8ac4179d6a9151b0d076518826499088a0ae) docs(changelog): task bullet for feat/otel-content-capture-on
+
 ## [0.8.0] - 2026-12-11
+
 ### Fixed
 - **Opening a large session froze TraceDeck.** A cold open drained the session's whole `events.jsonl` synchronously, at ~40 ms per MB. Every client, the SSE heartbeats and `/healthz` stopped meanwhile: 140 s for a 3.55 GB session. An unscoped `/api/stream` was frozen for 227 s, and 393 of 1,176 `/healthz` probes failed.
   - `readTailLines` now reads only the last `MAX_EVENTS` lines, backward, one 1 MB chunk per event-loop turn. The tailer resumes at the window's end, and the ring ends up holding exactly what a full drain would. The tailer starts with the window's inode, so a file replaced during the load is re-read from its start.
@@ -15,46 +29,64 @@
   - A reload of a session no longer swallows appends that land while it reads; it suppresses only what was already announced.
   - Replay yields per 1 MB written. A fast reader used to keep every write on a microtask and hold the loop for the whole window: 2.1 s for 57 MB.
 - **An unreadable file during a live poll (EACCES while the host writer holds it) is logged, not fatal.** The poll had moved into a promise continuation, outside the watcher's try/catch, and crashed the bench on the real sink.
+
 ### Added
 - `tracedeck/scripts/tolerance.mjs`: one load against a running server. It probes `/healthz` every 100 ms and samples `docker stats`, in `stream`, `stall` or `idle` mode, and prints one JSON line. A `stream` run ends only after every in-scope session's newest event has arrived (`headsMissing: 0`).
 - `tracedeck/scripts/live-append.mjs`: replays real tracecap lines into a live session at a fixed rate.
 
 ## [0.7.0] - 2026-12-08
+
 ### Added
 - `tracecap/scripts/trace-curate.py` (uv script): ranks a sink's sessions by signal (distinct tools, tool calls, prompts, subagents, distinct events, assistant turns, active minutes, both capture planes; log-scaled), keeps the top `--keep` (default 50) plus sessions written within `--hot-hours`, moves the rest to `--archive` and writes a `_manifest-<ts>.json` there. Dry run unless `--apply`. Safe on a live sink: freshness rechecked before each move, files vanishing mid-scan tolerated, fields read from the whole event envelope, overlapping sink/archive refused (exit 2), archive collisions skipped and reported, and every run writes its own manifest (exclusive create) recording each outcome (`moved`, `kept-hot`, `skipped-collision`, `failed`). `test_trace_curate.py`: 6 tests.
 
 ## [0.6.0] - 2026-12-08
+
 ### Added
 - `docs/continuity/`: the canonical six-file continuity set (PLANS, TASKS, CURRENT_TASK_STATE, SESSION_LOG, REMEMBER, INSTRUCTIONAL_INSIGHTS) carrying project state, invariants, open work and lessons for any agent picking up the repo.
 
 ## [0.5.0] - 2026-12-08
+
 ### Fixed
 - tracedeck-app serves within ~1 s of start whatever the sink volume (INC-2026-12-008): the HTTP server listens before the boot scan; the scan runs async, newest sessions first, one session per event-loop turn, and indexes list metadata from bounded head/tail windows instead of draining every file; `/healthz` reports `ready`/`indexed`/`total`. Tailer reads 1 MB per call and drops lines over 32 MB instead of buffering them. An unreadable sink file (EACCES) in a watcher handler is logged instead of crashing the process.
 - An SSE client that connects while the boot scan is still running receives a session's backlog when the scan indexes it (registry `session-indexed` event), instead of a blank session until reload.
+
 ### Added
 - Compose healthcheck for `tracedeck-app` on `/healthz`.
 
 ## [0.4.0] - 2026-12-07
+
 ### Added
 - `tracecap/agy/agy_otel_hook.py`: a uv PEP 723 hook that turns Antigravity CLI (agy) PostToolUse, PostInvocation and Stop events into OTLP spans (`service.name=agy`) with token usage from the conversation transcript. It always exits 0 and exports from a detached process. It reads `AGENT_OTEL_*` (optionally through `--machine-env`) or the standard `OTEL_EXPORTER_OTLP_ENDPOINT`/`_HEADERS`.
 - `tracecap/agy/test_agy_otel_hook.py`: payload-to-span mapping and header-parsing checks.
+
 ### Fixed
 - OTLP headers go through the SDK's `parse_env_headers(liberal=True)`, so a percent-encoded `Authorization=Bearer%20…` is decoded instead of sent literally (which got 401).
+
 ## [0.3.0] - 2026-12-07
+
 ### Added
 - `tracecap/RUNBOOK.md`, `tracecap/docs/trace-capture.md` and `tracecap/scripts/` (`trace-sync-adagio.sh`, `trace-prune-local.sh`, `test_trace_sync_adagio.py`) moved here from dot-agents; hooks resolve them through `AGENTOGRAPHY_HOME`.
 - `tracecap/tracecap/tests/test_hook_protocol.py`: the `trace_entry.py` half of the hook-protocol test.
+
 ### Changed
 - The braisenly tracecap divergence is recorded; agentography keeps its eventstream sink default (`~/.tracecap-traces`).
+
 ## [0.2.0] - 2026-12-07
+
 ### Added
 - TLS OTLP/HTTP receiver `otlp/tls` with bearer auth on `OTLP_HTTPS_PORT` (14319); private CA and server cert from `tracedeck/scripts/new-otel-certs.ps1` into `OTEL_CERT_DIR`.
 - `transform/strip_opencode_prompts` drops `ai.prompt*` from `service.name=opencode*` spans.
+
 ### Changed
 - `.gitattributes`: the repo stores LF and checkouts use native line endings; shell scripts stay LF.
 - Langfuse fan-out is opt-in (`collector.langfuse.yaml` + `compose.langfuse.yml`); endpoint from `LANGFUSE_OTLP_ENDPOINT`.
 - Project renamed agendography → agentography; cert dir `~/.agentography/certs`.
+
 ### Fixed
 - `pnpm-lock.yaml` restored so the app image builds with `--frozen-lockfile`.
+
 ### Removed
 - `TRACE_OTEL` from tracecap config.
+
+[Unreleased]: https://github.com/zautke/agentography/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/zautke/agentography/releases/tag/v0.8.1
