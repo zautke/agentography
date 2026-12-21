@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EventLane } from "../components/EventLane/EventLane";
 import { AgentLanes } from "../components/AgentLanes/AgentLanes";
 import { Inspector } from "../components/Inspector/Inspector";
@@ -13,7 +13,8 @@ import { buildBlocks, type Block } from "../lib/facsimile";
 import { LENSES, UNKNOWN_PROJECT, type Lens } from "../lib/route";
 import { projectIdOf } from "../lib/sessionFilters";
 import { parseSessionKey } from "../lib/sessionKey";
-import { useRoute } from "../lib/useRoute";
+import { registerLensNav, useRoute } from "../lib/useRoute";
+import { edgeTarget, stepTarget } from "../lib/lensNav";
 import { formatDuration } from "../lib/time";
 import type { TurnInfo } from "../lib/api";
 import { useSessionListState } from "../stores/hooks";
@@ -99,6 +100,8 @@ export function SessionPage({ sessionKey }: { sessionKey: string }) {
             onSelectBlock={onSelectBlock}
             onOpenTask={onOpenTask}
             onPickTurn={(turn) => go({ turn, step: null, lens: "transcript" })}
+            onSelectTurn={(turn) => go({ turn, step: null }, true)}
+            onCloseTask={onBackAgent}
           />
           {topAgentToolUseId && lens !== "transcript" && (
             <AgentLanes
@@ -135,6 +138,8 @@ function LensBody(props: {
   onSelectBlock: (b: Block) => void;
   onOpenTask: (toolUseId: string) => void;
   onPickTurn: (turnId: string) => void;
+  onSelectTurn: (turnId: string) => void;
+  onCloseTask: () => void;
 }) {
   switch (props.lens) {
     case "transcript":
@@ -151,9 +156,9 @@ function LensBody(props: {
         />
       );
     case "lanes":
-      return <EventLane sessionKey={props.sessionKey} onOpenTask={props.onOpenTask} />;
+      return <EventLane sessionKey={props.sessionKey} onOpenTask={props.onOpenTask} onCloseTask={props.onCloseTask} />;
     case "timeline":
-      return <TurnTimeline sessionKey={props.sessionKey} current={props.turn} onPick={props.onPickTurn} />;
+      return <TurnTimeline sessionKey={props.sessionKey} current={props.turn} onPick={props.onPickTurn} onSelect={props.onSelectTurn} />;
     case "waterfall":
       return <Waterfall sessionKey={props.sessionKey} />;
   }
@@ -163,8 +168,35 @@ const EMPTY_TURNS: TurnInfo[] = [];
 
 /** Timeline lens: one bar per turn on a shared time axis; click opens the
  *  turn in the Transcript. The marker and activity strips sit above it. */
-function TurnTimeline({ sessionKey, current, onPick }: { sessionKey: string; current: string | null; onPick: (turnId: string) => void }) {
+function TurnTimeline({
+  sessionKey,
+  current,
+  onPick,
+  onSelect,
+}: {
+  sessionKey: string;
+  current: string | null;
+  onPick: (turnId: string) => void;
+  onSelect: (turnId: string) => void;
+}) {
   const turns = useNav((s) => s.turns.get(sessionKey) ?? EMPTY_TURNS);
+  // Keyboard targets (W7): the items are turns, so j/k and J/K both move the
+  // selected turn (/t/:turn) and g/G go to the first/last; no folding here.
+  const navState = useRef({ turns, current });
+  useEffect(() => {
+    navState.current = { turns, current };
+  }, [turns, current]);
+  useEffect(() => {
+    const idx = () => navState.current.turns.findIndex((t) => t.turnId === navState.current.current);
+    const pick = (i: number | null) => {
+      const t = i === null ? undefined : navState.current.turns[i];
+      if (!t) return;
+      onSelect(t.turnId);
+      document.getElementById(`tl-${t.turnId}`)?.scrollIntoView({ block: "nearest" });
+    };
+    const move = (d: 1 | -1) => pick(stepTarget(navState.current.turns.length, idx(), d));
+    return registerLensNav({ step: move, turn: move, edge: (w) => pick(edgeTarget(navState.current.turns.length, w)), fold: () => {} });
+  }, [onSelect]);
   const span = useMemo(() => {
     const ts = turns.flatMap((t) => [t.startTs, t.endTs]).filter((v): v is string => Boolean(v)).map((v) => Date.parse(v));
     return ts.length ? { min: Math.min(...ts), max: Math.max(...ts) } : null;
@@ -179,6 +211,7 @@ function TurnTimeline({ sessionKey, current, onPick }: { sessionKey: string; cur
         return (
           <button
             key={t.turnId}
+            id={`tl-${t.turnId}`}
             type="button"
             onClick={() => onPick(t.turnId)}
             className={`flex w-full items-center gap-2 rounded-[var(--border-radius-sm)] px-1 py-0.5 text-left text-[11px] hover:bg-[var(--color-bg-tertiary)] ${t.turnId === current ? "bg-[var(--color-bg-tertiary)]" : ""}`}

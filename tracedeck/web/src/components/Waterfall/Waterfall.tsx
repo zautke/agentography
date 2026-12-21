@@ -1,9 +1,12 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { SessionKey } from "../../lib/sessionKey";
 import type { ToolCallPair } from "../../types/dashEvent";
 import { getSessionActions, useSessionState } from "../../stores/hooks";
 import { Badge, DepthChip } from "../shared/Badge";
 import { formatClock } from "../../lib/time";
+import { edgeTarget, stepTarget, turnTarget, waterfallOrder, waterfallTurnStarts } from "../../lib/lensNav";
+import { registerLensNav } from "../../lib/useRoute";
+import { navStore } from "../../stores/navStore";
 
 const ROW_HEIGHT_PX = 30;
 const STATUS_BG: Record<ToolCallPair["status"], string> = {
@@ -65,6 +68,35 @@ export function Waterfall({ sessionKey }: { sessionKey: SessionKey }) {
     return map;
   }, [rows, toolPairs]);
 
+  // Keyboard targets (W7): j/k and g/G walk the bars in wall-clock order,
+  // J/K jump to the first bar of the next/previous turn; no folding here.
+  const order = useMemo(() => waterfallOrder(toolPairs.values()), [toolPairs]);
+  const navState = useRef({ order, selected });
+  useEffect(() => {
+    navState.current = { order, selected };
+  }, [order, selected]);
+  useEffect(() => {
+    const current = () => {
+      const sel = navState.current.selected;
+      return sel?.kind === "toolcall" ? navState.current.order.findIndex((p) => p.toolUseId === sel.toolUseId) : -1;
+    };
+    const pick = (idx: number | null) => {
+      const pair = idx === null ? undefined : navState.current.order[idx];
+      if (!pair) return;
+      getSessionActions(sessionKey).select({ kind: "toolcall", toolUseId: pair.toolUseId });
+      document.getElementById(`wf-${pair.toolUseId}`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    return registerLensNav({
+      step: (d) => pick(stepTarget(navState.current.order.length, current(), d)),
+      turn: (d) => {
+        const turns = navStore.getState().turns.get(sessionKey) ?? [];
+        pick(turnTarget(waterfallTurnStarts(navState.current.order, turns.map((t) => t.startTs)), current(), d));
+      },
+      edge: (w) => pick(edgeTarget(navState.current.order.length, w)),
+      fold: () => {},
+    });
+  }, [sessionKey]);
+
   if (!domain) {
     return (
       <div className="flex h-full items-center justify-center text-[13px] text-[var(--color-text-tertiary)]">
@@ -96,6 +128,7 @@ export function Waterfall({ sessionKey }: { sessionKey: SessionKey }) {
                   return (
                     <button
                       key={pair.toolUseId}
+                      id={`wf-${pair.toolUseId}`}
                       type="button"
                       title={`${pair.toolName ?? "tool"} — ${formatClock(pair.pre.ts)}${pair.durationMs !== null ? ` (${pair.durationMs}ms)` : ""}`}
                       onClick={() => getSessionActions(sessionKey).select({ kind: "toolcall", toolUseId: pair.toolUseId })}

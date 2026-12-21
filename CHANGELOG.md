@@ -14,6 +14,7 @@
 - tracedeck consolidation ui overhaul  web (`feat/tracedeck-consolidation-ui-overhaul--web`)
   - 117 · [030ecb4](https://github.com/zautke/agentography/commit/030ecb41ec32ef60d3c403d810f9044d9c2c12ad) fix(web): stable virtualizer keys so trimmed lanes stop overlapping (W1)
   - 118 · [16bc657](https://github.com/zautke/agentography/commit/16bc6577ce8cbf11e3a4444d7caab8c2b202840a) feat(web): tree navigation, URL state and transcript lens (W2-W7)
+  - 119 · [f19daf7](https://github.com/zautke/agentography/commit/f19daf722df48418da9b8de576981e1acb75f178) fix(web): time out hung API requests so the transcript shows an error
 
 ## [0.8.2] - 2026-12-20
 

@@ -59,6 +59,39 @@ export function keyAction(e: KeyInput): KeyAction | null {
   return PLAIN[e.key] ?? null;
 }
 
+export interface LensNavTarget {
+  step: (delta: 1 | -1) => void;
+  turn: (delta: 1 | -1) => void;
+  edge: (which: "first" | "last") => void;
+  fold: (open: boolean) => void;
+}
+
+/** Runs a lens-scoped action on the active lens. Returns whether it handled
+ *  the action (false: not a lens action, or no lens registered). */
+export function runLensAction(action: KeyAction | null, nav: LensNavTarget | null): boolean {
+  if (!action || !nav) return false;
+  switch (action) {
+    case "step-next":
+    case "step-prev":
+      nav.step(action === "step-next" ? 1 : -1);
+      return true;
+    case "turn-next":
+    case "turn-prev":
+      nav.turn(action === "turn-next" ? 1 : -1);
+      return true;
+    case "first":
+    case "last":
+      nav.edge(action);
+      return true;
+    case "fold":
+    case "unfold":
+      nav.fold(action === "unfold");
+      return true;
+    default:
+      return false;
+  }
+}
+
 export function isEditableTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
   if (t.isContentEditable) return true;

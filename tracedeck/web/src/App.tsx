@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate } from "react-router";
 import { bootstrapDataSource, USE_MOCK } from "./lib/bootstrap";
 import { fetchSessionSummaries } from "./lib/sessionsApi";
-import { isEditableTarget, keyAction, KEY_HELP } from "./lib/keymap";
+import { isEditableTarget, keyAction, KEY_HELP, runLensAction } from "./lib/keymap";
 import { getLensNav, getSessionOrder, useRoute } from "./lib/useRoute";
 import { sessionListStore } from "./stores/sessionListStore";
 import { loadProjects } from "./stores/navStore";
@@ -103,26 +103,8 @@ export default function App() {
           if (next) go({ page: "session", project: next.project, sinkSession: next.sinkSession, turn: null, step: null });
           break;
         }
-        case "step-next":
-        case "step-prev":
-          if (!nav) return;
-          nav.step(action === "step-next" ? 1 : -1);
-          break;
-        case "turn-next":
-        case "turn-prev":
-          if (!nav) return;
-          nav.turn(action === "turn-next" ? 1 : -1);
-          break;
-        case "first":
-        case "last":
-          if (!nav) return;
-          nav.edge(action);
-          break;
-        case "fold":
-        case "unfold":
-          if (!nav) return;
-          nav.fold(action === "unfold");
-          break;
+        default:
+          if (!runLensAction(action, nav)) return;
       }
       e.preventDefault();
     }
