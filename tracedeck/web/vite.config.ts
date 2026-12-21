@@ -3,19 +3,29 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-// Ports and proxy target come from apps/tracedeck/.env (SSoT) — see
-// docs/blackboard/tracedeck/phase-2/env-ssot.md. No hardcoded duplicates.
+// Ports and proxy target come from tracedeck/.env (SSoT) — see
+// docs/archive/blackboard/tracedeck/phase-2/env-ssot.md. No hardcoded
+// duplicates: a missing key fails the build instead of falling back.
 // envDir is the app root (one level up from this package), not this
 // package's own cwd, since the .env file is shared across web/server/grafana.
+// The Docker build has no .env; it passes the Grafana keys as ENV, which
+// loadEnv(…, "") also reads.
 const ENV_DIR = path.resolve(process.cwd(), "..");
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, ENV_DIR, "");
-  const webPort = Number(env.TRACEDECK_WEB_PORT ?? 14551);
-  const serverPort = Number(env.TRACEDECK_SERVER_PORT ?? 14550);
-  const grafanaPort = env.GRAFANA_PORT ?? "14552";
-  const grafanaMetricsUid = env.GRAFANA_DASH_METRICS_UID ?? "tracedeck-metrics";
-  const grafanaTracesUid = env.GRAFANA_DASH_TRACES_UID ?? "tracedeck-traces";
+  const need = (key: string): string => {
+    const v = env[key];
+    if (!v) throw new Error(`tracedeck/web: ${key} is not set (tracedeck/.env or build ENV)`);
+    return v;
+  };
+  // Ports only matter to the dev server; the production build never serves.
+  const webPort = command === "serve" ? Number(need("TRACEDECK_WEB_PORT")) : 0;
+  // The API the dev server proxies to, by name (e.g. http://adagio.local:14550).
+  const apiUrl = command === "serve" ? need("TRACEDECK_DEV_API_URL") : "";
+  const grafanaPort = need("GRAFANA_PORT");
+  const grafanaMetricsUid = need("GRAFANA_DASH_METRICS_UID");
+  const grafanaTracesUid = need("GRAFANA_DASH_TRACES_UID");
   // Full Grafana base URL from .env (e.g. http://adagio.local:<port>); empty =
   // the page derives it from the browser's own host + GRAFANA_PORT.
   const grafanaUrl = env.GRAFANA_URL ?? "";
@@ -34,11 +44,13 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [react(), tailwindcss()],
     server: {
+      // Reachable from the LAN, like every org server.
+      host: command === "serve" ? need("TRACEDECK_SERVER_HOST") : undefined,
       port: webPort,
       strictPort: true,
       proxy: {
         "/api": {
-          target: `http://127.0.0.1:${serverPort}`,
+          target: apiUrl,
           changeOrigin: true,
         },
       },
