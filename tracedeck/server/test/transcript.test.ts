@@ -46,8 +46,8 @@ describe("transcript index across representations (Codex P2, PR #13)", () => {
       mkdirSync(raw);
       writeEvents(tail);
       writeRaw(raw);
-      const a = await buildIndex(emptyIndex(), await transcriptSources("tracecap", tail));
-      const b = await buildIndex(emptyIndex(), await transcriptSources("tracecap", raw));
+      const a = await buildIndex(emptyIndex(), transcriptSources("tracecap", tail));
+      const b = await buildIndex(emptyIndex(), transcriptSources("tracecap", raw));
       expect(stats(a)).toEqual(stats(b));
       expect(a.turns.map((t) => [t.turnId, t.stepCount, t.endTs])).toEqual([["p1", 2, at(5)], ["p2", 1, at(11)]]);
     } finally {
@@ -59,15 +59,15 @@ describe("transcript index across representations (Codex P2, PR #13)", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "tracedeck-switch-"));
     try {
       writeEvents(dir);
-      const live = await buildIndex(emptyIndex(), await transcriptSources("tracecap", dir));
+      const live = await buildIndex(emptyIndex(), transcriptSources("tracecap", dir));
       expect(live.total).toBe(7);
       writeRaw(dir); // poacher.sweep at SessionEnd
-      const after = await buildIndex(live, await transcriptSources("tracecap", dir));
-      const fresh = await buildIndex(emptyIndex(), await transcriptSources("tracecap", dir));
+      const after = await buildIndex(live, transcriptSources("tracecap", dir));
+      const fresh = await buildIndex(emptyIndex(), transcriptSources("tracecap", dir));
       expect(stats(after)).toEqual(stats(fresh));
       expect(after.total).toBe(7);
       // And a later build with nothing new appended reads nothing twice.
-      expect(stats(await buildIndex(after, await transcriptSources("tracecap", dir)))).toEqual(stats(fresh));
+      expect(stats(await buildIndex(after, transcriptSources("tracecap", dir)))).toEqual(stats(fresh));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

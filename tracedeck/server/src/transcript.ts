@@ -8,7 +8,7 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, stat
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { parseJsonLine } from "./adapter.js";
-import { MAX_LINE_BYTES, readTailLines } from "./tailer.js";
+import { MAX_LINE_BYTES } from "./tailer.js";
 import type { FacsimileRecord, Sink, TurnInfo } from "./types.js";
 
 const SLICE_BYTES = 1024 * 1024;
@@ -30,6 +30,9 @@ export interface TranscriptSource {
   /** Extra identity beyond path + inode (e.g. a snapshot cutoff): a change
    *  invalidates offsets and cursors exactly as a replaced file does. */
   tag?: string;
+  /** Awaited before each scan of this source, so its cost is paid only by a
+   *  read that reaches it. */
+  prepare?: () => Promise<void>;
   extract: (text: string) => TranscriptLine | null;
 }
 
@@ -61,8 +64,9 @@ function directSource(file: string, main: boolean, agentId: string | null): Tran
 }
 
 /** Transcript lines tracecap tailed into events.jsonl. `after`: keep only
- *  lines captured after this time (ms) and not in `seen` (uuids). */
-function tailSource(file: string, after?: { ms: number; seen: Set<string> }): TranscriptSource {
+ *  lines captured after this time (ms) whose uuid no `snapshots` file holds. */
+function tailSource(file: string, after?: { ms: number; snapshots: string[] }): TranscriptSource {
+  let held: Set<string>[] = [];
   const src: TranscriptSource = {
     path: file,
     mustContain: '"source":"tail"',
@@ -77,42 +81,54 @@ function tailSource(file: string, after?: { ms: number; seen: Set<string> }): Tr
         const ts = typeof env.ts === "string" ? Date.parse(env.ts) : NaN;
         if (!(ts > after.ms)) return null;
         const uuid = str(r.uuid);
-        if (uuid !== null && after.seen.has(uuid)) return null;
+        if (uuid !== null && held.some((s) => s.has(uuid))) return null;
       }
       return { raw: r, agentId: str(env.agent_id) };
     },
   };
-  if (after) src.tag = `after:${Math.floor(after.ms)}`;
+  if (after) {
+    src.tag = `after:${Math.floor(after.ms)}`;
+    src.prepare = async () => {
+      const sets: Set<string>[] = [];
+      for (const f of after.snapshots) sets.push(await snapshotUuids(f));
+      held = sets;
+    };
+  }
   return src;
 }
 
-/** Lines at the end of a raw snapshot whose uuids guard the resumed-tail
- *  merge against lines captured both before and after the snapshot write. */
-const SNAPSHOT_OVERLAP_LINES = 2000;
+/** Every uuid in a snapshot file, cached by file version. The whole file: a
+ *  large transcript first tailed in one batch, or a subagent outliving the
+ *  main transcript, overlaps by any number of lines. */
+const uuidCache = new Map<string, Set<string>>();
+let cachedUuids = 0;
+const MAX_CACHED_UUIDS = 2_000_000;
 
-/** uuids of a snapshot file's last lines, cached by file version: every page
- *  read resolves its sources again. */
-const overlapCache = new Map<string, string[]>();
-const OVERLAP_CACHE_MAX = 1000;
-
-async function overlapUuids(file: string): Promise<string[]> {
+async function snapshotUuids(file: string): Promise<Set<string>> {
   let key: string;
   try {
     const s = statSync(file);
     key = `${file}:${s.ino}:${s.size}:${s.mtimeMs}`;
   } catch {
-    return [];
+    return new Set();
   }
-  const hit = overlapCache.get(key);
+  const hit = uuidCache.get(key);
   if (hit) return hit;
-  const tail = await readTailLines(file, SNAPSHOT_OVERLAP_LINES);
-  const uuids = tail.lines.map((l) => str(parseJsonLine(l)?.uuid)).filter((u): u is string => u !== null);
+  const uuids = new Set<string>();
+  await scanLines(file, 0, (text) => {
+    const uuid = str(parseJsonLine(text)?.uuid);
+    if (uuid !== null) uuids.add(uuid);
+    return true;
+  });
   // ponytail: drop everything at the cap; an LRU if refills ever show up in a profile.
-  if (overlapCache.size >= OVERLAP_CACHE_MAX) overlapCache.clear();
-  overlapCache.set(key, uuids);
+  if (cachedUuids + uuids.size > MAX_CACHED_UUIDS) {
+    uuidCache.clear();
+    cachedUuids = 0;
+  }
+  uuidCache.set(key, uuids);
+  cachedUuids += uuids.size;
   return uuids;
 }
-
 function mtimeMs(file: string): number | null {
   try {
     return statSync(file).mtimeMs;
@@ -121,7 +137,7 @@ function mtimeMs(file: string): number | null {
   }
 }
 
-export async function transcriptSources(sink: Sink, dir: string): Promise<TranscriptSource[]> {
+export function transcriptSources(sink: Sink, dir: string): TranscriptSource[] {
   if (sink === "legacy") {
     return [
       {
@@ -159,9 +175,8 @@ export async function transcriptSources(sink: Sink, dir: string): Promise<Transc
   if (rawMs !== null && evMs !== null && evMs > rawMs) {
     // Subagent copies too: the sweep keeps source mtimes, so a subagent line
     // captured after the main transcript's last write is already in its copy.
-    const seen = new Set<string>();
-    for (const f of [rawMain, ...subs.map((n) => path.join(subDir, n))]) for (const u of await overlapUuids(f)) seen.add(u);
-    sources.push(tailSource(events, { ms: rawMs, seen }));
+    const snapshots = [rawMain, ...subs.map((n) => path.join(subDir, n))];
+    sources.push(tailSource(events, { ms: rawMs, snapshots }));
   }
   return sources;
 }
@@ -390,6 +405,7 @@ export async function buildIndex(prev: TranscriptIndex, sources: TranscriptSourc
   try {
     for (let i = 0; i < sources.length; i++) {
       const src = sources[i] as TranscriptSource;
+      await src.prepare?.();
       ix.offsets[i] = await scanLines(src.path, ix.offsets[i] ?? 0, (text) => {
         if (src.mustContain !== null && !text.includes(src.mustContain)) return true;
         const line = src.extract(text);
@@ -459,6 +475,7 @@ export async function readFacsimilePage(
   let { f, o, t } = cursor;
   while (f < sources.length) {
     const src = sources[f] as TranscriptSource;
+    await src.prepare?.();
     // `t` is the root's turn; subagent records leave it alone, so a main
     // source after the subagent files continues it.
     o = await scanLines(src.path, o, (text) => {

@@ -130,6 +130,8 @@ export async function ensureFacsimile(key: SessionKey): Promise<void> {
   } finally {
     loadingAll.delete(key);
   }
+  // After a failed load it stays queued for the retry.
+  if (faxOf(key).done && reconcileAfterLoad.delete(key)) reconcileFacsimile(key);
 }
 
 /** Where the last loaded page began: its cursor, and how many records came
@@ -137,12 +139,18 @@ export async function ensureFacsimile(key: SessionKey): Promise<void> {
 const lastPage = new Map<SessionKey, { cursor: string | null; before: number }>();
 /** Sessions whose next page replaces everything from `lastPage` on. */
 const rewinding = new Set<SessionKey>();
+/** Sessions whose stream (re)opened while a load was running. */
+const reconcileAfterLoad = new Set<SessionKey>();
 
 /** Catches a finished conversation up after its stream (re)opens. The stream
  *  sends only live records, so whatever landed while it was closed must come
- *  from REST: re-read from the last page on. While a backlog is still loading
- *  there is nothing to do, its final page reads to the current end. */
+ *  from REST: re-read from the last page on. If a load is running, its final
+ *  page may already have been read, so the catch-up runs right after it. */
 export function reconcileFacsimile(key: SessionKey): void {
+  if (loadingAll.has(key)) {
+    reconcileAfterLoad.add(key);
+    return;
+  }
   const last = lastPage.get(key);
   if (!faxOf(key).done || !last) return;
   rewinding.add(key);

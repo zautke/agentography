@@ -139,6 +139,21 @@ describe("facsimile sources (Codex P2, PR #13)", () => {
     expect(second.body.total).toBe(4);
   });
 
+  it("dedupes an overlap longer than any fixed window: a transcript first tailed in one late batch (Codex P2, PR #10)", async () => {
+    const n = 2500;
+    const rows = Array.from({ length: n }, (_, i) => line(`k${i}`, i === 0 ? "user" : "assistant", T0, i === 0 ? "p1" : undefined));
+    mkdirSync(path.join(dir("switch"), "raw"), { recursive: true });
+    const snap = path.join(dir("switch"), "raw", "transcript.jsonl");
+    writeFileSync(snap, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    utimesSync(snap, new Date(T0), new Date(T0));
+    writeFileSync(path.join(dir("switch"), "events.jsonl"), [...rows, line("new", "assistant", T0)].map((r, i) => tail(r, i + 1, T0 + 5000)).join(""));
+    const ix = await registry.transcriptIndex("tracecap", "switch");
+    expect([ix?.total, ix?.steps]).toEqual([n + 1, n]);
+    const page = await get<FacsimilePage>("/api/sessions/switch/facsimile?limit=2000");
+    const rest = await get<FacsimilePage>(`/api/sessions/switch/facsimile?limit=2000&cursor=${encodeURIComponent(page.body.nextCursor as string)}`);
+    expect([page.body.records.length + rest.body.records.length, rest.body.records.at(-1)?.uuid]).toEqual([n + 1, "new"]);
+  });
+
   it("does not repeat a subagent line that its raw/ copy already holds (Codex P2, PR #13)", async () => {
     snapshot("resume");
     const sub = { ...line("s1", "assistant", T0 + 12_000), isSidechain: true, agentId: "x" };

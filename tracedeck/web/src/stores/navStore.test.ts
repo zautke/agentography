@@ -159,7 +159,26 @@ describe("reconcile when the stream reopens (Codex P2, PR #14)", () => {
     expect(uuids(key)).toEqual(["a", "b", "c", "missed"]);
   });
 
-  it("does nothing before the first load has finished", () => {
+  it("catches up after the load when the stream reopens while its final page is in flight", async () => {
+    const key = "tracecap:reopen-4";
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("/turns")) return json({ turns: [] });
+      if (++reads > 1) return json({ records: [rec("a"), rec("missed")], nextCursor: null, total: null });
+      await gate; // the server read this page before "missed" was written
+      return json({ records: [rec("a")], nextCursor: null, total: null });
+    }));
+    const load = ensureFacsimile(key);
+    reconcileFacsimile(key);
+    release();
+    await load;
+    await vi.waitFor(() => expect(uuids(key)).toEqual(["a", "missed"]));
+    expect(reads).toBe(2);
+  });
+
+  it("does nothing before the first load has started", () => {
     const mock = serve(() => []);
     reconcileFacsimile("tracecap:reopen-3");
     expect(mock).not.toHaveBeenCalled();

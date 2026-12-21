@@ -316,8 +316,7 @@ export class SessionRegistry extends EventEmitter {
   async transcriptIndex(sink: Sink, sessionId: string): Promise<TranscriptIndex | undefined> {
     const state = this.sessions.get(this.key(sink, sessionId));
     if (!state) return undefined;
-    state.indexing ??= transcriptSources(sink, state.dir)
-      .then((sources) => buildIndex(state.index ?? emptyIndex(), sources))
+    state.indexing ??= buildIndex(state.index ?? emptyIndex(), transcriptSources(sink, state.dir))
       .then((ix) => {
         const changed = state.index === null;
         state.index = ix;
@@ -350,7 +349,7 @@ export class SessionRegistry extends EventEmitter {
     if (!state) return undefined;
     const decoded = cursor === null ? undefined : decodeCursor(cursor);
     if (decoded === null) return null;
-    const sources = await transcriptSources(sink, state.dir);
+    const sources = transcriptSources(sink, state.dir);
     const g = sourceGeneration(sources);
     if (decoded !== undefined && (decoded.g !== g || pastEnd(sources, decoded))) return "stale";
     // A page is a sequential read from the cursor; it never waits for the
