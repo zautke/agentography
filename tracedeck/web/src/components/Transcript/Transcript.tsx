@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Block } from "../../lib/facsimile";
-import { resolveBlock, topKeyOf, turnNavKey, turnStarts } from "../../lib/facsimile";
+import { navTarget, resolveBlock, topKeyOf, turnNavKey, turnStarts } from "../../lib/facsimile";
 import type { SessionKey } from "../../lib/sessionKey";
 import { ensureFacsimile, useNav } from "../../stores/navStore";
 import { registerLensNav } from "../../lib/useRoute";
@@ -119,23 +119,19 @@ export function Transcript({
   );
 
   // Keyboard targets (W7).
-  const navState = useRef({ blocks, stepIndex, turnIds, starts, toggled });
-  navState.current = { blocks, stepIndex, turnIds, starts, toggled };
+  const navState = useRef({ blocks, stepIndex, turn, starts, toggled });
+  navState.current = { blocks, stepIndex, turn, starts, toggled };
   useEffect(
     () =>
       registerLensNav({
         step: (d) => {
-          const { blocks: bs, stepIndex: si } = navState.current;
-          const b = bs[Math.min(bs.length - 1, Math.max(0, si < 0 ? 0 : si + d))];
+          const s = navState.current;
+          const b = navTarget(s.blocks, s.starts, s, d, false);
           if (b) onSelect(b);
         },
         turn: (d) => {
-          const { blocks: bs, stepIndex: si, turnIds: ids, starts: st } = navState.current;
-          const cur = bs[si]?.turnId ?? null;
-          const pos = cur ? ids.indexOf(cur) : -1;
-          const target = ids[Math.min(ids.length - 1, Math.max(0, pos + d))];
-          const idx = target ? st.get(target) : undefined;
-          const b = idx === undefined ? undefined : bs[idx];
+          const s = navState.current;
+          const b = navTarget(s.blocks, s.starts, s, d, true);
           if (b) onSelect(b);
         },
         edge: (which) => {

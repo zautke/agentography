@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coerceRecord, type FacsimileRecord } from "./api";
-import { buildBlocks, multiEdits, nestedBlocks, resolveBlock, topKeyOf, turnNavKey, turnStarts } from "./facsimile";
+import { buildBlocks, multiEdits, navTarget, nestedBlocks, resolveBlock, topKeyOf, turnNavKey, turnStarts } from "./facsimile";
 
 const rec = (uuid: string, raw: Record<string, unknown>, extra: Partial<FacsimileRecord> = {}): FacsimileRecord => ({
   uuid,
@@ -172,5 +172,27 @@ describe("turnNavKey (Codex P2, PR #14)", () => {
 
   it("NEGATIVE: moving between steps of one turn is not a turn navigation", () => {
     expect(turnNavKey("t1", "s1")).toBe(turnNavKey("t1", "s2"));
+  });
+});
+describe("navTarget and unshown content (Codex P2, PR #14)", () => {
+  const text = (uuid: string, turnId: string) => rec(uuid, { type: "assistant", message: { content: [{ type: "text", text: uuid }] } }, { turnId });
+  const blocks = buildBlocks([text("a", "t1"), text("b", "t2"), text("c", "t2"), text("d", "t3")], OPTS);
+  const go = (stepIndex: number, turn: string | null, d: number, turnwise: boolean) => navTarget(blocks, turnStarts(blocks), { stepIndex, turn }, d, turnwise)?.uuid;
+
+  it("moves from the selected turn when no step is selected", () => {
+    expect([go(-1, "t2", 1, true), go(-1, "t2", -1, true), go(-1, "t2", 1, false)]).toEqual(["d", "a", "b"]);
+  });
+
+  it("moves from the selected step, clamps at the ends, and starts at the top with no selection", () => {
+    expect([go(2, "t2", 1, true), go(2, "t2", 1, false), go(3, "t3", 1, true), go(0, "t1", -1, false), go(-1, null, 1, true), go(-1, null, 1, false)]).toEqual(["d", "d", "d", "a", "a", "a"]);
+    expect(navTarget([], new Map(), { stepIndex: -1, turn: null }, 1, true)).toBeNull();
+  });
+
+  it("NEGATIVE: malformed and unknown content entries surface as one raw block, beside what can be shown", () => {
+    const kinds = (type: string, content: unknown[]) => buildBlocks([rec("m", { type, message: { content } })], OPTS).map((b) => b.kind);
+    expect(kinds("assistant", [null])).toEqual(["raw"]);
+    expect(kinds("assistant", [{ type: "text", text: "hi" }, { type: "server_tool_use" }, 7])).toEqual(["text", "raw"]);
+    expect(kinds("user", [{ type: "text", text: "hi" }, { type: "document" }])).toEqual(["user", "raw"]);
+    expect(kinds("user", [{ type: "image", source: { type: "url" } }])).toEqual(["raw"]);
   });
 });

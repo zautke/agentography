@@ -47,6 +47,26 @@ export function turnNavKey(turn: string | null, step: string | null): string | n
   return turn === null ? null : `${step === null ? "turn" : "step"}:${turn}`;
 }
 
+/** The block j/k (`turnwise` false) or J/K (true) moves to from the selected
+ *  step or, with only a turn selected, from that turn. */
+export function navTarget(
+  blocks: readonly Block[],
+  starts: ReadonlyMap<string, number>,
+  at: { stepIndex: number; turn: string | null },
+  d: number,
+  turnwise: boolean,
+): Block | null {
+  const clamp = (i: number, n: number): number => Math.min(n - 1, Math.max(0, i));
+  if (!turnwise) {
+    const i = at.stepIndex >= 0 ? at.stepIndex + d : (starts.get(at.turn ?? "") ?? 0);
+    return blocks[clamp(i, blocks.length)] ?? null;
+  }
+  const ids = [...starts.keys()];
+  const pos = ids.indexOf(blocks[at.stepIndex]?.turnId ?? at.turn ?? "");
+  const idx = starts.get(ids[clamp(pos + d, ids.length)] ?? "");
+  return idx === undefined ? null : (blocks[idx] ?? null);
+}
+
 /** A MultiEdit call's edits, or null when any entry is not a pair of strings
  *  (the caller then shows the raw input). */
 export function multiEdits(value: unknown): { old_string: string; new_string: string }[] | null {
@@ -146,6 +166,12 @@ export function buildBlocks(records: readonly FacsimileRecord[], opts: BuildOpti
       }
 
       const content = contentOf(raw);
+      // An entry no block can show (malformed, or a type this build does not
+      // know) adds one raw block for the record: nothing drops silently.
+      let unshown = false;
+      const pushUnshown = (): void => {
+        if (unshown) out.push({ ...base, kind: "raw", key: keyOf(`raw-${rec.uuid}`), record: rec });
+      };
       if (type === "user") {
         if (typeof content === "string") {
           out.push({ ...base, kind: "user", key: keyOf(`u-${rec.uuid}`), text: content, images: [] });
@@ -156,8 +182,8 @@ export function buildBlocks(records: readonly FacsimileRecord[], opts: BuildOpti
         const images: { mediaType: string; data: string }[] = [];
         for (const item of content) {
           const b = readObject(item);
-          if (!b) continue;
-          if (b.type === "tool_result") {
+          if (!b) unshown = true;
+          else if (b.type === "tool_result") {
             const id = readString(b.tool_use_id) ?? `orphan-${rec.uuid}`;
             const view = resultView(rec.uuid, base.ts, b);
             const tool = toolByUseId.get(id);
@@ -168,19 +194,21 @@ export function buildBlocks(records: readonly FacsimileRecord[], opts: BuildOpti
           else if (b.type === "image") {
             const img = imageOf(b);
             if (img) images.push(img);
-          }
+            else unshown = true;
+          } else unshown = true;
         }
         if (texts.length || images.length) {
           out.push({ ...base, kind: "user", key: keyOf(`u-${rec.uuid}`), text: texts.join("\n\n"), images });
         }
+        pushUnshown();
         continue;
       }
       if (type === "assistant") {
         if (!Array.isArray(content)) throw new Error("assistant content");
         content.forEach((item, i) => {
           const b = readObject(item);
-          if (!b) return;
-          if (b.type === "text") {
+          if (!b) unshown = true;
+          else if (b.type === "text") {
             out.push({ ...base, kind: "text", key: keyOf(`a-${rec.uuid}-${i}`), text: readString(b.text) ?? "" });
           } else if (b.type === "thinking" || b.type === "redacted_thinking") {
             const redacted = b.type === "redacted_thinking";
@@ -190,8 +218,9 @@ export function buildBlocks(records: readonly FacsimileRecord[], opts: BuildOpti
             const tool = { ...base, kind: "tool" as const, key: keyOf(`t-${id}`), toolUseId: id, name: readString(b.name), input: readObject(b.input), result: null };
             toolByUseId.set(id, tool);
             out.push(tool);
-          }
+          } else unshown = true;
         });
+        pushUnshown();
         continue;
       }
       out.push({ ...base, kind: "raw", key: keyOf(`raw-${rec.uuid}`), record: rec });

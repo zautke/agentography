@@ -32,6 +32,7 @@
   - 131 · [ad688f0](https://github.com/zautke/agentography/commit/ad688f067f6e2dba41b723f32c9230b3b86c01af) fix(web): retryable facsimile load and session-level nested step selection
   - 132 · [4402f94](https://github.com/zautke/agentography/commit/4402f94920206c8823df5d342acdb3fa1c62bd60) fix(web): restart transcript paging on a stale facsimile cursor (409)
   - 133 · [6e555c4](https://github.com/zautke/agentography/commit/6e555c4ee89db4a8d6397bf1cea7fb8510b15119) fix(web): refresh turns of a growing conversation; malformed MultiEdit shows raw (Codex P2)
+  - 134 · [a642e7c](https://github.com/zautke/agentography/commit/a642e7cdf71d370cc96d9f04350f276ac68b02a2) fix(web): choosing the same turn again scrolls to it (Codex P2)
 
 ## [0.8.2] - 2026-12-20
 
