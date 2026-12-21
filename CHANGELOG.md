@@ -13,6 +13,7 @@
 
 - tracedeck consolidation ui overhaul  consolidation (`feat/tracedeck-consolidation-ui-overhaul--consolidation`)
   - 117 · [030ecb4](https://github.com/zautke/agentography/commit/030ecb41ec32ef60d3c403d810f9044d9c2c12ad) fix(web): stable virtualizer keys so trimmed lanes stop overlapping (W1)
+  - 118 · [7954d29](https://github.com/zautke/agentography/commit/7954d292ba311bd0fba7919435b2c3d3e7bc3114) refactor(tracecap): delete Plane 2 event-stream plane, ast-indexer dashboard and grafana compose
 
 ## [0.8.2] - 2026-12-20
 
