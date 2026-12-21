@@ -138,6 +138,9 @@ export const MAX_EVENTS = 6000;
  *  backstop for a client that connects with no `since=` at all. */
 export const MAX_HYDRATED = 12;
 
+/** Longest wait before a live -> idle transition reaches connected clients. */
+const IDLE_CHECK_MS = 30_000;
+
 /** Backoff bounds for retrying a read after a transient fs error. */
 export const RETRY_MIN_MS = 1000;
 export const RETRY_MAX_MS = 60_000;
@@ -165,6 +168,7 @@ export class SessionRegistry extends EventEmitter {
   private hydrateClock = 0;
   private scan: ScanStatus = { ready: false, indexed: 0, total: 0 };
   private stopped = false;
+  private idleTimer: NodeJS.Timeout | undefined;
   /** Pending backoff retries after transient fs errors, keyed by what they retry. */
   private retries = new Map<string, { delay: number; timer: NodeJS.Timeout | null }>();
 
@@ -190,6 +194,15 @@ export class SessionRegistry extends EventEmitter {
     this.scan.ready = true;
     this.emit("session-list-changed");
     if (this.stopped) return;
+    // Going idle is the absence of an event, so nothing else announces it.
+    let live = this.liveIds();
+    this.idleTimer = setInterval(() => {
+      const next = this.liveIds();
+      if (next === live) return;
+      live = next;
+      this.emit("session-list-changed");
+    }, Math.min(this.idleAfterMs, IDLE_CHECK_MS));
+    this.idleTimer.unref();
     this.watchers.push(
       watchSinkRoot("tracecap", this.traceDir, {
         onSessionAdded: (id) => this.ensureSession("tracecap", this.traceDir, id, true),
@@ -210,8 +223,14 @@ export class SessionRegistry extends EventEmitter {
     );
   }
 
+  /** The sessions currently listed "live", as one comparable string. */
+  private liveIds(): string {
+    return this.listSessions().filter((s) => s.status === "live").map((s) => s.sessionId).sort().join();
+  }
+
   async stop(): Promise<void> {
     this.stopped = true;
+    clearInterval(this.idleTimer);
     for (const r of this.retries.values()) if (r.timer) clearTimeout(r.timer);
     this.retries.clear();
     await Promise.all(this.watchers.map((w) => w.close()));
@@ -819,13 +838,16 @@ export class SessionRegistry extends EventEmitter {
     this.noteRaw(state, dashEvent);
     state.seqIndex.set(dashEvent.seq, dashEvent.raw);
     this.pushHistory(state, dashEvent);
+    const isLine = dashEvent.kind === "line" && typeof dashEvent.raw === "object" && dashEvent.raw !== null;
+    const raw = dashEvent.raw as Record<string, unknown>;
+    const agentId = dashEvent.agent.id;
+    // Replayed lines advance the turn too: a session loaded mid-turn must
+    // stamp its next live record with the prompt it already holds.
+    if (isLine && agentId === null) state.liveTurn = nextTurnId(raw, state.liveTurn);
     if (announced) return;
     this.emit("event", dashEvent);
     // A transcript line, live: the facsimile view appends it (S3).
-    if (dashEvent.kind === "line" && typeof dashEvent.raw === "object" && dashEvent.raw !== null) {
-      const raw = dashEvent.raw as Record<string, unknown>;
-      const agentId = dashEvent.agent.id;
-      if (agentId === null) state.liveTurn = nextTurnId(raw, state.liveTurn);
+    if (isLine) {
       const append: FacsimileAppend = {
         sinkSessionId: this.key(state.sink, state.sessionId),
         records: [toFacsimile({ raw, agentId }, state.liveTurn)],

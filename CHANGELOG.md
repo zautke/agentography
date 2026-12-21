@@ -32,6 +32,7 @@
   - 131 · [2692d64](https://github.com/zautke/agentography/commit/2692d644e02308e9c98de340fd4e033540239913) fix(server): rebuild the transcript index when its sources change; root-only turn stats (Codex P2)
   - 132 · [4746397](https://github.com/zautke/agentography/commit/4746397422d83af77647ce1d3ce3966b9599617c) fix(server): bind facsimile cursors to their sources; merge a resumed session's tail after its raw snapshot (Codex P2)
   - 133 · [cd0aee8](https://github.com/zautke/agentography/commit/cd0aee8523962a8d01066ece0840399bb330dca4) test(server): give the watcher tests a timeout above their own poll budget
+  - 134 · [835f4e5](https://github.com/zautke/agentography/commit/835f4e534f397ebd05258f9818255f5caf812c3e) fix(server): facsimile pages never wait for the transcript index (R3)
 
 ## [0.8.2] - 2026-12-20
 

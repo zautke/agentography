@@ -139,6 +139,47 @@ describe("facsimile sources (Codex P2, PR #13)", () => {
     expect(second.body.total).toBe(4);
   });
 
+  it("does not repeat a subagent line that its raw/ copy already holds (Codex P2, PR #13)", async () => {
+    snapshot("resume");
+    const sub = { ...line("s1", "assistant", T0 + 12_000), isSidechain: true, agentId: "x" };
+    mkdirSync(path.join(dir("resume"), "raw", "subagents"), { recursive: true });
+    writeFileSync(path.join(dir("resume"), "raw", "subagents", "agent-x.jsonl"), JSON.stringify(sub) + "\n");
+    // Captured after the main transcript's last write (T0+10 s), before the sweep.
+    const env = JSON.parse(tail(sub, 5, T0 + 12_000)) as Record<string, unknown>;
+    appendFileSync(path.join(dir("resume"), "events.jsonl"), JSON.stringify({ ...env, agent_id: "x" }) + "\n");
+    const t = new Date(T0 + 30_000);
+    utimesSync(path.join(dir("resume"), "events.jsonl"), t, t);
+    const page = await get<FacsimilePage>("/api/sessions/resume/facsimile");
+    expect(page.body.records.map((r) => r.uuid)).toEqual(["u1", "a1", "u2", "a2", "s1"]);
+  });
+
+  it("stamps the first live record after a load with the turn the replay ended in (Codex P2, PR #13)", async () => {
+    await registry.fullHistory("tracecap", "switch"); // replays p1, p2 without emitting
+    const seen: { uuid: string | null; turnId: string | null }[] = [];
+    registry.on("facsimile", (a: { records: { uuid: string | null; turnId: string | null }[] }) => seen.push(...a.records.map((r) => ({ uuid: r.uuid, turnId: r.turnId }))));
+    appendFileSync(path.join(dir("switch"), "events.jsonl"), tail(line("a3", "assistant", T0 + 5000), 5, T0 + 5000));
+    (registry as unknown as { handleFileChanged: (s: string, i: string, f: string) => void }).handleFileChanged("tracecap", "switch", "events.jsonl");
+    await vi.waitFor(() => expect(seen).toEqual([{ uuid: "a3", turnId: "p2" }]));
+  });
+
+  it("announces a session list change when a quiet session turns idle, and only then (Codex P2, PR #13)", async () => {
+    const IDLE = 300;
+    const reg = new SessionRegistry(path.join(root, "idle"), path.join(root, "legacy-absent"), IDLE);
+    mkdirSync(path.join(root, "idle", "q"), { recursive: true });
+    writeFileSync(path.join(root, "idle", "q", "events.jsonl"), tail(line("u1", "user", Date.now(), "p1"), 1, Date.now()));
+    await reg.start();
+    try {
+      const statuses: string[] = [];
+      reg.on("session-list-changed", () => statuses.push(reg.listSessions()[0]?.status ?? "none"));
+      expect(reg.listSessions()[0]?.status).toBe("live");
+      await vi.waitFor(() => expect(statuses).toContain("idle"), { timeout: 3000 });
+      await new Promise((r) => setTimeout(r, IDLE * 3));
+      expect(statuses.filter((s) => s === "idle")).toHaveLength(1);
+    } finally {
+      await reg.stop();
+    }
+  });
+
   it("pages across the snapshot/tail seam with a fresh cursor, skipping nothing", async () => {
     snapshot("resume");
     appendFileSync(path.join(dir("resume"), "events.jsonl"), tail(line("u3", "user", T0 + 20_000, "p3"), 5, T0 + 20_000));

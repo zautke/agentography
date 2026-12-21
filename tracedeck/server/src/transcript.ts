@@ -80,6 +80,29 @@ function tailSource(file: string, after?: { ms: number; seen: Set<string> }): Tr
  *  merge against lines captured both before and after the snapshot write. */
 const SNAPSHOT_OVERLAP_LINES = 2000;
 
+/** uuids of a snapshot file's last lines, cached by file version: every page
+ *  read resolves its sources again, and a snapshot never changes in place. */
+const overlapCache = new Map<string, string[]>();
+const OVERLAP_CACHE_MAX = 1000;
+
+async function overlapUuids(file: string): Promise<string[]> {
+  let key: string;
+  try {
+    const s = statSync(file);
+    key = `${file}:${s.ino}:${s.size}:${s.mtimeMs}`;
+  } catch {
+    return [];
+  }
+  const hit = overlapCache.get(key);
+  if (hit) return hit;
+  const tail = await readTailLines(file, SNAPSHOT_OVERLAP_LINES);
+  const uuids = tail.lines.map((l) => str(parseJsonLine(l)?.uuid)).filter((u): u is string => u !== null);
+  // ponytail: drop everything at the cap; an LRU if refills ever show up in a profile.
+  if (overlapCache.size >= OVERLAP_CACHE_MAX) overlapCache.clear();
+  overlapCache.set(key, uuids);
+  return uuids;
+}
+
 function mtimeMs(file: string): number | null {
   try {
     return statSync(file).mtimeMs;
@@ -124,8 +147,10 @@ export async function transcriptSources(sink: Sink, dir: string): Promise<Transc
   const rawMs = mtimeMs(rawMain);
   const evMs = mtimeMs(events);
   if (rawMs !== null && evMs !== null && evMs > rawMs) {
-    const tail = await readTailLines(rawMain, SNAPSHOT_OVERLAP_LINES);
-    const seen = new Set(tail.lines.map((l) => str(parseJsonLine(l)?.uuid)).filter((u): u is string => u !== null));
+    // Subagent copies too: the sweep keeps source mtimes, so a subagent line
+    // captured after the main transcript's last write is already in its copy.
+    const seen = new Set<string>();
+    for (const f of [rawMain, ...subs.map((n) => path.join(subDir, n))]) for (const u of await overlapUuids(f)) seen.add(u);
     sources.push(tailSource(events, { ms: rawMs, seen }));
   }
   return sources;
