@@ -153,6 +153,22 @@ describe("facsimile sources (Codex P2, PR #13)", () => {
     expect(page.body.records.map((r) => r.uuid)).toEqual(["u1", "a1", "u2", "a2", "s1"]);
   });
 
+  it("carries a subagent's turn to its later records, across pages, and not into the next file (Codex P2, PR #13)", async () => {
+    snapshot("switch");
+    const sub = (uuid: string, kind: "user" | "assistant", ms: number, promptId?: string): string => JSON.stringify({ ...line(uuid, kind, ms, promptId), isSidechain: true }) + "\n";
+    mkdirSync(path.join(dir("switch"), "raw", "subagents"), { recursive: true });
+    writeFileSync(path.join(dir("switch"), "raw", "subagents", "agent-a.jsonl"), sub("x1", "user", T0, "p1") + sub("x2", "assistant", T0 + 1) + sub("x3", "assistant", T0 + 2));
+    writeFileSync(path.join(dir("switch"), "raw", "subagents", "agent-b.jsonl"), sub("y1", "assistant", T0 + 3));
+    const seen: [string | null, string | null][] = [];
+    let cursor: string | null = "";
+    while (cursor !== null) {
+      const res: { body: FacsimilePage } = await get<FacsimilePage>(`/api/sessions/switch/facsimile?limit=1&cursor=${encodeURIComponent(cursor)}`);
+      seen.push(...res.body.records.map((r): [string | null, string | null] => [r.uuid, r.turnId]));
+      cursor = res.body.nextCursor;
+    }
+    expect(seen.slice(4)).toEqual([["x1", "p1"], ["x2", "p1"], ["x3", "p1"], ["y1", null]]);
+  });
+
   it("stamps the first live record after a load with the turn the replay ended in (Codex P2, PR #13)", async () => {
     await registry.fullHistory("tracecap", "switch"); // replays p1, p2 without emitting
     const seen: { uuid: string | null; turnId: string | null }[] = [];

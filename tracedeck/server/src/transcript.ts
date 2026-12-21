@@ -365,12 +365,14 @@ export async function buildIndex(prev: TranscriptIndex, sources: TranscriptSourc
 }
 
 /** Opaque facsimile cursor: source generation, source index, byte offset,
- *  main-transcript turn in force there. */
+ *  main-transcript turn in force there, and the turn in force inside the
+ *  current subagent file. */
 export interface Cursor {
   g: string;
   f: number;
   o: number;
   t: string | null;
+  s: string | null;
 }
 
 export function encodeCursor(c: Cursor): string {
@@ -384,7 +386,8 @@ export function decodeCursor(s: string): Cursor | null {
     if (typeof c.g !== "string") return null;
     if (!Number.isInteger(c.f) || (c.f as number) < 0 || !Number.isInteger(c.o) || (c.o as number) < 0) return null;
     if (c.t !== null && typeof c.t !== "string") return null;
-    return { g: c.g, f: c.f as number, o: c.o as number, t: c.t };
+    if (c.s !== null && typeof c.s !== "string") return null;
+    return { g: c.g, f: c.f as number, o: c.o as number, t: c.t, s: c.s };
   } catch {
     return null;
   }
@@ -399,22 +402,25 @@ export async function readFacsimilePage(
 ): Promise<{ records: FacsimileRecord[]; next: Cursor | null }> {
   const records: FacsimileRecord[] = [];
   const { g } = cursor;
-  let { f, o, t } = cursor;
+  let { f, o, t, s } = cursor;
   while (f < sources.length) {
     const src = sources[f] as TranscriptSource;
-    // `t` is the main transcript's turn: subagent files carry their own
-    // promptId and leave it alone, so a main source after them continues it.
+    // `t` is the main transcript's turn: subagent files leave it alone, so a
+    // main source after them continues it. `s` is the subagent file's own:
+    // only its prompt carries the promptId, its later records inherit it.
     o = await scanLines(src.path, o, (text) => {
       if (src.mustContain !== null && !text.includes(src.mustContain)) return true;
       const line = src.extract(text);
       if (!line) return true;
       if (src.main && line.agentId === null) t = nextTurnId(line.raw, t);
-      records.push(toFacsimile(line, src.main ? t : str(line.raw.promptId)));
+      if (!src.main) s = str(line.raw.promptId) ?? s;
+      records.push(toFacsimile(line, src.main ? t : s));
       return records.length < limit;
     });
-    if (records.length >= limit) return { records, next: { g, f, o, t } };
+    if (records.length >= limit) return { records, next: { g, f, o, t, s } };
     f++;
     o = 0;
+    s = null;
   }
   return { records, next: null };
 }

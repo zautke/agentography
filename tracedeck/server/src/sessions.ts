@@ -356,7 +356,7 @@ export class SessionRegistry extends EventEmitter {
     this.transcriptIndex(sink, sessionId).catch((err: unknown) => {
       console.error(`[tracedeck] transcript index failed for ${sink} ${sessionId}:`, err);
     });
-    const page = await readFacsimilePage(sources, decoded ?? { g, f: 0, o: 0, t: null }, limit);
+    const page = await readFacsimilePage(sources, decoded ?? { g, f: 0, o: 0, t: null, s: null }, limit);
     const ix = state.index;
     const total = ix !== null && indexGeneration(ix) === g ? ix.total : null;
     return { records: page.records, nextCursor: page.next === null ? null : encodeCursor(page.next), total };

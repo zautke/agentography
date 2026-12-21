@@ -86,8 +86,8 @@ describe("transcript index", () => {
   });
 
   it("round-trips a cursor; NEG: rejects negative offsets and junk", () => {
-    expect(decodeCursor(encodeCursor({ g: "gen", f: 1, o: 42, t: "p1" }))).toEqual({ g: "gen", f: 1, o: 42, t: "p1" });
-    expect(decodeCursor(encodeCursor({ g: "gen", f: 0, o: -1, t: null }))).toBeNull();
+    expect(decodeCursor(encodeCursor({ g: "gen", f: 1, o: 42, t: "p1", s: "x1" }))).toEqual({ g: "gen", f: 1, o: 42, t: "p1", s: "x1" });
+    expect(decodeCursor(encodeCursor({ g: "gen", f: 0, o: -1, t: null, s: null }))).toBeNull();
     expect(decodeCursor("%%%")).toBeNull();
   });
 });

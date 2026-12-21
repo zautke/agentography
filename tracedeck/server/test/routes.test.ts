@@ -122,7 +122,7 @@ describe("REST routes — projects, turns, facsimile, one row per session", () =
     expect(all.length).toBe(13);
     expect(pages).toBeGreaterThanOrEqual(4);
     expect(all.map((r) => r.uuid)).toEqual([null, "u1", "u1m", "a1", "u2", "a2", "s1", "u3", "u4", "a3", null, "x1", "x2"]);
-    expect(all.map((r) => r.turnId)).toEqual([null, "p1", "p1", "p1", "p1", "p1", "p1", "p1", "p2", "p2", "p2", "p1", null]);
+    expect(all.map((r) => r.turnId)).toEqual([null, "p1", "p1", "p1", "p1", "p1", "p1", "p1", "p2", "p2", "p2", "p1", "p1"]);
     expect(all.map((r) => r.role)).toEqual(["meta", "user", "meta", "assistant", "user", "assistant", "system", "user", "user", "assistant", "meta", "user", "assistant"]);
     const boundary = all.find((r) => r.uuid === "s1");
     expect(boundary?.logicalParentUuid).toBe("a2");
