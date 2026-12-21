@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-21
+
 ### Changed
 
 - tracecap + TraceDeck consolidation and UI overhaul (R1–R5, owner answers D1–D5 of 2026-12-21): Project ▸ Session ▸ Turn ▸ Step navigation, a full-conversation facsimile, watcher error handling, one pnpm workspace with a shared schema, the dead stream plane deleted, and one canonical OTel GenAI semantic map in `packages/schema` (M1) (`feat/tracedeck-consolidation-ui-overhaul`)
@@ -46,6 +48,12 @@
   - 160 · [7a8b755](https://github.com/zautke/agentography/commit/7a8b755f2b26b8e4c6f9a3725f0e202bac8c35a7) fix(tracedeck): idle for eventless sessions, server agent counts, keys after a tree click
   - 161 · [1d4bbe8](https://github.com/zautke/agentography/commit/1d4bbe86532e913cf890e12718836e4d24261a1e) fix(web): turns still paging in are not counted as new
   - 162 · [d8327fc](https://github.com/zautke/agentography/commit/d8327fcdb32ecab9ed0239806ce8aeded3ef2b66) docs(changelog): one task bullet for the overhaul
+  - 118 · [6169866](https://github.com/zautke/agentography/commit/6169866ba478ce300d37866ddbc96cf3650dcc14) docs(continuity): record S7, W1, M1 and the launched sub-branch agents
+  - 122 · [d55ae9e](https://github.com/zautke/agentography/commit/d55ae9e760d71575fbf4e12ad31781d6972a5d94) docs: one root README and docs organized by role
+  - 118 · [035aafe](https://github.com/zautke/agentography/commit/035aafe7808ecca8d20715226d7acab479a808d4) fix(schema): .total metric stems accept only [unit]_total
+  - 129 · [efc2e92](https://github.com/zautke/agentography/commit/efc2e9273270f16071815464040ed8436d758c13) docs(continuity): record the integration-check findings in TASKS
+  - 157 · [84564b1](https://github.com/zautke/agentography/commit/84564b16a789dc7b73928fe504472af362c0ee93) fix(web): reselecting a cleared step scrolls to it (Codex P2)
+  - 163 · [0f53c7e](https://github.com/zautke/agentography/commit/0f53c7edc60e66e6901e8d9099b52b8d7f9d1b3a) docs(continuity): overhaul deployed; workspace packages to 0.8.3
 
 ## [0.8.2] - 2026-12-20
 
@@ -141,6 +149,7 @@
 ### Removed
 - `TRACE_OTEL` from tracecap config.
 
-[Unreleased]: https://github.com/zautke/agentography/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/zautke/agentography/compare/v0.8.3...HEAD
+[0.8.3]: https://github.com/zautke/agentography/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/zautke/agentography/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/zautke/agentography/releases/tag/v0.8.1
