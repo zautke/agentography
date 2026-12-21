@@ -13,6 +13,7 @@
 
 - tracedeck consolidation ui overhaul  server (`feat/tracedeck-consolidation-ui-overhaul--server`)
   - 117 · [030ecb4](https://github.com/zautke/agentography/commit/030ecb41ec32ef60d3c403d810f9044d9c2c12ad) fix(web): stable virtualizer keys so trimmed lanes stop overlapping (W1)
+  - 118 · [1e5a670](https://github.com/zautke/agentography/commit/1e5a670f72f6c52003f4d9a74fa8415bbb55a7e5) refactor(server): delete the dead eventstream.jsonl stream plane (C2)
 
 ## [0.8.2] - 2026-12-20
 

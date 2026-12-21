@@ -13,6 +13,8 @@ import { MAX_CLIENT_LAG_BYTES, registerSseRoute } from "../src/sse.js";
 import { SessionRegistry as RealSessionRegistry, type SessionRegistry } from "../src/sessions.js";
 import type { DashEvent, SessionInfo, Sink } from "../src/types.js";
 
+const IDLE_MS = 60_000;
+
 function makeDashEvent(sink: Sink, sessionId: string, seq: number): DashEvent {
   return {
     schemaV: 1,
@@ -99,8 +101,8 @@ async function collectSseIds(res: Response, quietMs = 250): Promise<string[]> {
 describe("SSE catch-up (C1 regression — correctness-findings.md Finding 1)", () => {
   it("delivers each event exactly once even when a live event lands on a not-yet-reached session during another session's backlog replay", async () => {
     const sessions: SessionInfo[] = [
-      { sink: "tracecap", sessionId: "A", status: "live", lastSeq: 500, cwd: null, startedAt: null },
-      { sink: "tracecap", sessionId: "B", status: "live", lastSeq: 0, cwd: null, startedAt: null },
+      { sink: "tracecap", sinks: ["tracecap"], sessionId: "A", status: "live", lastSeq: 500, cwd: null, startedAt: null },
+      { sink: "tracecap", sinks: ["tracecap"], sessionId: "B", status: "live", lastSeq: 0, cwd: null, startedAt: null },
     ];
     const registry = new FakeRegistry(sessions);
     // A large backlog for session A — the real host's e2e-smoke.md recorded an
@@ -135,8 +137,8 @@ describe("SSE catch-up (C1 regression — correctness-findings.md Finding 1)", (
 
   it("session= scopes backlog and live events to one session", async () => {
     const sessions: SessionInfo[] = [
-      { sink: "tracecap", sessionId: "A", status: "live", lastSeq: 0, cwd: null, startedAt: null },
-      { sink: "tracecap", sessionId: "B", status: "live", lastSeq: 0, cwd: null, startedAt: null },
+      { sink: "tracecap", sinks: ["tracecap"], sessionId: "A", status: "live", lastSeq: 0, cwd: null, startedAt: null },
+      { sink: "tracecap", sinks: ["tracecap"], sessionId: "B", status: "live", lastSeq: 0, cwd: null, startedAt: null },
     ];
     const registry = new FakeRegistry(sessions);
     registry.seedHistory("tracecap", "A", [makeDashEvent("tracecap", "A", 1), makeDashEvent("tracecap", "A", 2)]);
@@ -148,8 +150,8 @@ describe("SSE catch-up (C1 regression — correctness-findings.md Finding 1)", (
     const res = await app.request("/api/stream?session=tracecap:A");
     // Manifest frames arrive after the backlog, via the live handler.
     setTimeout(() => {
-      registry.emit("manifest", { sink: "tracecap", sessionId: "A", seq: 9 });
-      registry.emit("manifest", { sink: "tracecap", sessionId: "B", seq: 9 });
+      registry.emit("manifest", { sink: "tracecap", sinks: ["tracecap"], sessionId: "A", seq: 9 });
+      registry.emit("manifest", { sink: "tracecap", sinks: ["tracecap"], sessionId: "B", seq: 9 });
     }, 50);
     const ids = await collectSseIds(res);
     expect(ids).toContain("tracecap:A:9");
@@ -172,7 +174,7 @@ describe("SSE during the background boot scan", () => {
     const line = (seq: number): string =>
       JSON.stringify({ v: 1, ts: new Date(Date.UTC(2026, 11, 8, 0, 0, seq)).toISOString(), seq, session_id: "S", event: "PreToolUse", source: "hook", raw: {} });
     writeFileSync(path.join(dir, "events.jsonl"), [1, 2, 3].map(line).join("\n") + "\n");
-    const registry = new RealSessionRegistry(path.join(root, "tracecap"), path.join(root, "legacy-absent"));
+    const registry = new RealSessionRegistry(path.join(root, "tracecap"), path.join(root, "legacy-absent"), IDLE_MS);
     try {
       const app = new Hono();
       registerSseRoute(app, registry);
@@ -192,7 +194,7 @@ describe("SSE during the background boot scan", () => {
 // client more than MAX_CLIENT_LAG_BYTES behind is dropped; EventSource then
 // reconnects with Last-Event-ID and resumes from there.
 describe("SSE back pressure", () => {
-  const sessions: SessionInfo[] = [{ sink: "tracecap", sessionId: "A", status: "live", lastSeq: 5, cwd: null, startedAt: null }];
+  const sessions: SessionInfo[] = [{ sink: "tracecap", sinks: ["tracecap"], sessionId: "A", status: "live", lastSeq: 5, cwd: null, startedAt: null }];
 
   it("disconnects a client that stops reading once it is MAX_CLIENT_LAG_BYTES behind, and cleans up", async () => {
     const registry = new FakeRegistry(sessions);

@@ -5,7 +5,7 @@ import type { HttpBindings } from "@hono/node-server";
 import type { Hono } from "hono";
 import { type SSEMessage, streamSSE } from "hono/streaming";
 import type { SessionRegistry } from "./sessions.js";
-import type { DashEvent, Sink } from "./types.js";
+import type { DashEvent, FacsimileAppend, Sink } from "./types.js";
 
 const HEARTBEAT_MS = 15_000;
 
@@ -174,6 +174,14 @@ export function registerSseRoute(app: Hono, registry: SessionRegistry): void {
       };
       registry.on("event", onLiveEvent);
 
+      // Live transcript lines for the facsimile view (S3), sent as they land,
+      // backlog replay or not: history comes from GET .../facsimile instead.
+      const onFacsimile = (f: FacsimileAppend): void => {
+        if (only !== null && only !== f.sinkSessionId) return;
+        void send({ event: "facsimile", data: JSON.stringify(f) });
+      };
+      registry.on("facsimile", onFacsimile);
+
       const replayed = new Set<string>();
       const replay = async (sink: Sink, sessionId: string): Promise<void> => {
         const key = `${sink}:${sessionId}`;
@@ -210,9 +218,12 @@ export function registerSseRoute(app: Hono, registry: SessionRegistry): void {
 
       await send({ event: "session-list", data: sessionListPayload(registry) });
 
+      // One row per session, possibly in two sinks: replay each.
       for (const info of registry.listSessions()) {
-        if (stream.aborted) break;
-        await replay(info.sink, info.sessionId);
+        for (const sink of info.sinks) {
+          if (stream.aborted) break;
+          await replay(sink, info.sessionId);
+        }
       }
       await replays;
 
@@ -245,6 +256,7 @@ export function registerSseRoute(app: Hono, registry: SessionRegistry): void {
       registry.off("session-indexed", onSessionIndexed);
       registry.off("session-list-changed", onSessionListChanged);
       registry.off("manifest", onManifest);
+      registry.off("facsimile", onFacsimile);
     });
   });
 }

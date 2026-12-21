@@ -1,0 +1,308 @@
+// Native transcript reads for the facsimile (S3) and the turn index (S2).
+// Source order per session: raw/transcript.jsonl then raw/subagents/*.jsonl
+// when the sink copied the transcript; otherwise the transcript lines tracecap
+// tailed into events.jsonl (source "tail"), or legacy's rec "line" records.
+// Every read is bounded and yielding: one SLICE_BYTES chunk per event-loop
+// turn, synchronous reads (see tailer.ts readTailLines for why not async fs).
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from "node:fs";
+import path from "node:path";
+import { parseJsonLine } from "./adapter.js";
+import { MAX_LINE_BYTES } from "./tailer.js";
+import type { FacsimileRecord, Sink, TurnInfo } from "./types.js";
+
+const SLICE_BYTES = 1024 * 1024;
+const NEWLINE = 0x0a;
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/** One transcript line, unwrapped from its sink envelope. */
+export interface TranscriptLine {
+  raw: Record<string, unknown>;
+  agentId: string | null;
+}
+
+export interface TranscriptSource {
+  path: string;
+  /** Cheap substring test run before JSON.parse; lines without it are skipped. */
+  mustContain: string | null;
+  /** Main transcript lines run the turn state machine; subagent files do not. */
+  main: boolean;
+  extract: (text: string) => TranscriptLine | null;
+}
+
+function str(v: unknown): string | null {
+  return typeof v === "string" ? v : null;
+}
+
+/** Plain JSON transcript line (raw/ copies). */
+function directSource(file: string, main: boolean, agentId: string | null): TranscriptSource {
+  return {
+    path: file,
+    mustContain: null,
+    main,
+    extract: (text) => {
+      const raw = parseJsonLine(text);
+      return raw ? { raw, agentId: agentId ?? str(raw.agentId) } : null;
+    },
+  };
+}
+
+export function transcriptSources(sink: Sink, dir: string): TranscriptSource[] {
+  if (sink === "legacy") {
+    return [
+      {
+        path: path.join(dir, "events.jsonl"),
+        mustContain: '"rec":"line"',
+        main: true,
+        extract: (text) => {
+          const env = parseJsonLine(text);
+          if (env?.rec !== "line") return null;
+          const raw = typeof env.raw === "string" ? parseJsonLine(env.raw) : null;
+          const src = env.source as Record<string, unknown> | undefined;
+          return raw ? { raw, agentId: str(src?.agent_id) } : null;
+        },
+      },
+    ];
+  }
+  const rawMain = path.join(dir, "raw", "transcript.jsonl");
+  if (existsSync(rawMain)) {
+    const subDir = path.join(dir, "raw", "subagents");
+    let subs: string[] = [];
+    try {
+      subs = readdirSync(subDir).filter((n) => n.endsWith(".jsonl")).sort();
+    } catch {
+      // no subagents
+    }
+    return [
+      directSource(rawMain, true, null),
+      ...subs.map((n) => directSource(path.join(subDir, n), false, n.replace(/^agent-/, "").replace(/\.jsonl$/, ""))),
+    ];
+  }
+  return [
+    {
+      path: path.join(dir, "events.jsonl"),
+      mustContain: '"source":"tail"',
+      main: true,
+      extract: (text) => {
+        const env = parseJsonLine(text);
+        if (env?.source !== "tail") return null;
+        const raw = env.raw;
+        if (raw === null || typeof raw !== "object") return null;
+        return { raw: raw as Record<string, unknown>, agentId: str(env.agent_id) };
+      },
+    },
+  ];
+}
+
+/** A real user prompt opens a turn: not meta, not a sidechain, not a compact
+ *  summary, and text rather than a tool_result. */
+export function isPrompt(raw: Record<string, unknown>): boolean {
+  if (raw.type !== "user" || raw.isMeta === true || raw.isSidechain === true || raw.isCompactSummary === true) return false;
+  const content = (raw.message as Record<string, unknown> | undefined)?.content;
+  if (typeof content === "string") return true;
+  if (!Array.isArray(content)) return false;
+  const items = content as { type?: unknown }[];
+  return items.some((c) => c.type === "text") && !items.some((c) => c.type === "tool_result");
+}
+
+export function promptText(raw: Record<string, unknown>): string {
+  const content = (raw.message as Record<string, unknown> | undefined)?.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return (content as { type?: unknown; text?: unknown }[])
+    .filter((c) => c.type === "text" && typeof c.text === "string")
+    .map((c) => c.text as string)
+    .join("\n");
+}
+
+function roleOf(raw: Record<string, unknown>): FacsimileRecord["role"] {
+  if (raw.isMeta === true) return "meta";
+  if (raw.type === "user") return "user";
+  if (raw.type === "assistant") return "assistant";
+  if (raw.type === "system") return "system";
+  return "meta";
+}
+
+export function toFacsimile(line: TranscriptLine, turnId: string | null): FacsimileRecord {
+  const r = line.raw;
+  const rec: FacsimileRecord = {
+    uuid: str(r.uuid),
+    parentUuid: str(r.parentUuid),
+    turnId,
+    ts: str(r.timestamp),
+    role: roleOf(r),
+    isSidechain: r.isSidechain === true,
+    agentId: line.agentId,
+    type: str(r.type) ?? "unknown",
+    raw: r,
+  };
+  const logical = str(r.logicalParentUuid);
+  if (logical !== null) rec.logicalParentUuid = logical;
+  return rec;
+}
+
+/** Turn id a record belongs to, given the current one: a prompt opens its own
+ *  (promptId, else its uuid); anything else stays in the current turn. */
+export function nextTurnId(raw: Record<string, unknown>, current: string | null): string | null {
+  if (!isPrompt(raw)) return current;
+  return str(raw.promptId) ?? str(raw.uuid) ?? current;
+}
+
+/** Reads complete lines from `fromByte`, one chunk per event-loop turn, until
+ *  EOF or `onLine` returns false. Returns the byte after the last line handed
+ *  to `onLine` (where a resumed read starts). An oversized line is skipped. */
+export async function scanLines(
+  file: string,
+  fromByte: number,
+  onLine: (text: string) => boolean,
+): Promise<number> {
+  let fd: number;
+  try {
+    fd = openSync(file, "r");
+  } catch {
+    return fromByte;
+  }
+  try {
+    const size = fstatSync(fd).size;
+    let pos = fromByte;
+    let carry: Buffer = Buffer.alloc(0);
+    let carryStart = fromByte;
+    let reads = 0;
+    while (pos < size) {
+      if (reads++ > 0) await nextTurn();
+      const buf = Buffer.alloc(Math.min(SLICE_BYTES, size - pos));
+      const n = readSync(fd, buf, 0, buf.length, pos);
+      if (n === 0) break;
+      pos += n;
+      let data = carry.length ? Buffer.concat([carry, buf.subarray(0, n)]) : buf.subarray(0, n);
+      let lineStart = carryStart;
+      let nl: number;
+      while ((nl = data.indexOf(NEWLINE)) !== -1) {
+        const end = lineStart + nl + 1;
+        if (nl > 0 && !onLine(data.toString("utf8", 0, nl))) return end;
+        lineStart = end;
+        data = data.subarray(nl + 1);
+      }
+      if (data.length > MAX_LINE_BYTES) {
+        // ponytail: an oversized line is dropped whole, as FileTailer does.
+        carry = Buffer.alloc(0);
+        carryStart = pos;
+      } else {
+        carry = Buffer.from(data);
+        carryStart = lineStart;
+      }
+    }
+    return carryStart;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Per-session transcript index: turns and counts. Built incrementally: each
+ *  build resumes every source where the last one stopped. */
+export interface TranscriptIndex {
+  offsets: number[];
+  turn: string | null;
+  turns: TurnInfo[];
+  total: number;
+  steps: number;
+  agents: Set<string>;
+  aiTitle: string | null;
+  firstPrompt: string | null;
+  slug: string | null;
+  gitBranch: string | null;
+}
+
+export function emptyIndex(): TranscriptIndex {
+  return { offsets: [], turn: null, turns: [], total: 0, steps: 0, agents: new Set(), aiTitle: null, firstPrompt: null, slug: null, gitBranch: null };
+}
+
+/** Folds one transcript line into the index. */
+export function indexLine(ix: TranscriptIndex, line: TranscriptLine, main: boolean): void {
+  const r = line.raw;
+  ix.total++;
+  if (line.agentId !== null) ix.agents.add(line.agentId);
+  if (r.type === "ai-title" && typeof r.aiTitle === "string") ix.aiTitle = r.aiTitle;
+  if (ix.slug === null && typeof r.slug === "string") ix.slug = r.slug;
+  if (ix.gitBranch === null && typeof r.gitBranch === "string") ix.gitBranch = r.gitBranch;
+  const ts = str(r.timestamp);
+  if (main && line.agentId === null) {
+    const next = nextTurnId(r, ix.turn);
+    if (next !== null && next !== ix.turn) {
+      const prompt = promptText(r);
+      if (ix.firstPrompt === null) ix.firstPrompt = prompt;
+      ix.turns.push({ turnId: next, index: ix.turns.length, prompt: prompt.slice(0, 500), startTs: ts, endTs: ts, stepCount: 0, traceId: null });
+      ix.turn = next;
+    }
+  }
+  const cur = ix.turns.at(-1);
+  if (main && cur && ix.turn === cur.turnId) {
+    if (ts !== null) cur.endTs = ts;
+    if (r.type === "assistant") cur.stepCount++;
+  }
+  if (r.type === "assistant") ix.steps++;
+}
+
+export async function buildIndex(ix: TranscriptIndex, sources: TranscriptSource[]): Promise<TranscriptIndex> {
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i] as TranscriptSource;
+    ix.offsets[i] = await scanLines(src.path, ix.offsets[i] ?? 0, (text) => {
+      if (src.mustContain !== null && !text.includes(src.mustContain)) return true;
+      const line = src.extract(text);
+      if (line) indexLine(ix, line, src.main);
+      return true;
+    });
+  }
+  return ix;
+}
+
+/** Opaque facsimile cursor: source index, byte offset, turn in force there. */
+interface Cursor {
+  f: number;
+  o: number;
+  t: string | null;
+}
+
+export function encodeCursor(c: Cursor): string {
+  return Buffer.from(JSON.stringify(c)).toString("base64url");
+}
+
+/** null on anything malformed: the route answers 400. */
+export function decodeCursor(s: string): Cursor | null {
+  try {
+    const c = JSON.parse(Buffer.from(s, "base64url").toString("utf8")) as Partial<Cursor>;
+    if (!Number.isInteger(c.f) || (c.f as number) < 0 || !Number.isInteger(c.o) || (c.o as number) < 0) return null;
+    if (c.t !== null && typeof c.t !== "string") return null;
+    return { f: c.f as number, o: c.o as number, t: c.t };
+  } catch {
+    return null;
+  }
+}
+
+/** One page of facsimile records from `cursor`, in source order. */
+export async function readFacsimilePage(
+  sources: TranscriptSource[],
+  cursor: Cursor,
+  limit: number,
+): Promise<{ records: FacsimileRecord[]; next: Cursor | null }> {
+  const records: FacsimileRecord[] = [];
+  let { f, o, t } = cursor;
+  while (f < sources.length) {
+    const src = sources[f] as TranscriptSource;
+    // Subagent files carry their own promptId, not the main file's turn.
+    if (!src.main) t = null;
+    let turn = t;
+    o = await scanLines(src.path, o, (text) => {
+      if (src.mustContain !== null && !text.includes(src.mustContain)) return true;
+      const line = src.extract(text);
+      if (!line) return true;
+      if (src.main && line.agentId === null) turn = nextTurnId(line.raw, turn);
+      records.push(toFacsimile(line, src.main ? turn : str(line.raw.promptId)));
+      return records.length < limit;
+    });
+    t = turn;
+    if (records.length >= limit) return { records, next: { f, o, t } };
+    f++;
+    o = 0;
+  }
+  return { records, next: null };
+}

@@ -14,6 +14,7 @@ import { MAX_EVENTS, MAX_HYDRATED, RETRY_MIN_MS, SessionRegistry } from "../src/
 import { FileTailer } from "../src/tailer.js";
 
 const SESSION_ID = "bounded-history-session";
+const IDLE_MS = 60_000;
 
 /** Spies FileTailer.poll: the first `times` polls of a file whose path ends
  *  with `suffix` throw an fs error with `code`; every other poll reads for
@@ -65,7 +66,7 @@ describe("SessionRegistry — bounded per-session history (P1b/P1a regression)",
 
     // legacy root deliberately absent — scanExisting("legacy", root) returns
     // early via existsSync, no legacy fixture needed for this test.
-    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"));
+    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"), IDLE_MS);
     await registry.start();
   });
 
@@ -139,7 +140,7 @@ describe("SessionRegistry — lazy hydration (2026-09-18 OOM regression)", () =>
         Array.from({ length: EVENTS_PER_SESSION }, (_, i) => lineFor(id, i + 1)).join("\n") + "\n";
       writeFileSync(path.join(dir, "events.jsonl"), lines, "utf8");
     }
-    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"));
+    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"), IDLE_MS);
     await registry.start();
   });
 
@@ -259,7 +260,7 @@ describe("SessionRegistry — bounded async boot scan (INC-2026-12-008)", () => 
       utimesSync(f, t, t);
       utimesSync(dir, t, t);
     }
-    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"));
+    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"), IDLE_MS);
   });
 
   afterEach(async () => {
@@ -291,7 +292,8 @@ describe("SessionRegistry — bounded async boot scan (INC-2026-12-008)", () => 
       startedAt: new Date(Date.UTC(2026, 11, 8, 0, 0, 0, 1)).toISOString(),
       lastTs: new Date(Date.UTC(2026, 11, 8, 0, 0, 0, FILLER + 1)).toISOString(),
       agentKind: "claude",
-      status: "live",
+      // lastTs is far older than IDLE_MS (S4).
+      status: "idle",
     });
     expect(registry.hydratedSessionCount()).toBe(0);
   });
@@ -331,7 +333,7 @@ describe("SessionRegistry — non-blocking hydrate (tolerance sweep 2026-12-11)"
       mkdirSync(path.join(traceDir, id), { recursive: true });
       writeFileSync(path.join(traceDir, id, "events.jsonl"), Array.from({ length: n }, (_, i) => line(id, i + 1)).join("\n") + "\n");
     }
-    registry = new SessionRegistry(traceDir, path.join(root, "legacy-absent"));
+    registry = new SessionRegistry(traceDir, path.join(root, "legacy-absent"), IDLE_MS);
     await registry.start();
   });
 
@@ -454,7 +456,7 @@ describe("SessionRegistry — transient read failures (S7)", () => {
     writeFileSync(path.join(root, "tracecap", LIVE_EVENTS), [1, 2, 3].map(line).join("\n") + "\n");
     vi.spyOn(SessionRegistry.prototype as unknown as { rescanAfterReady: () => void }, "rescanAfterReady").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    registry = new SessionRegistry(path.join(root, "tracecap"), path.join(root, "legacy"));
+    registry = new SessionRegistry(path.join(root, "tracecap"), path.join(root, "legacy"), IDLE_MS);
     await registry.start();
     // Nor may chokidar's own 2 s poll notice the appends: these tests drive
     // handleFileChanged by hand.

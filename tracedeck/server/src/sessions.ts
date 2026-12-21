@@ -3,7 +3,7 @@
 // Read-only downstream: never opens .offsets.json, never writes to any sink
 // file (architecture.md §3 item 5, sse-protocol.md §4).
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { FSWatcher } from "chokidar";
@@ -16,7 +16,21 @@ import {
   type LegacyEnvelope,
 } from "./adapter.js";
 import { FileTailer, readEdgeLines, readTailLines, type TailResult } from "./tailer.js";
-import type { DashEvent, SessionInfo, Sink } from "./types.js";
+import { projectRootOf } from "./projects.js";
+import {
+  buildIndex,
+  decodeCursor,
+  emptyIndex,
+  encodeCursor,
+  isPrompt,
+  nextTurnId,
+  promptText,
+  readFacsimilePage,
+  toFacsimile,
+  transcriptSources,
+  type TranscriptIndex,
+} from "./transcript.js";
+import type { DashEvent, FacsimileAppend, FacsimilePage, ProjectInfo, SessionInfo, Sink, TurnInfo } from "./types.js";
 import { watchSinkRoot } from "./watcher.js";
 
 interface SessionState {
@@ -49,7 +63,20 @@ interface SessionState {
   replayThrough: { seq: number } | null;
   /** The in-flight disk load, shared by every concurrent reader. */
   loading?: Promise<void> | undefined;
+  title: string | null;
+  /** True while `title` is the first prompt, so an ai-title record replaces it. */
+  titleIsPrompt: boolean;
+  slug: string | null;
+  gitBranch: string | null;
+  /** Transcript index (turns, counts), built on first /turns or /facsimile read. */
+  index: TranscriptIndex | null;
+  /** The in-flight index build, shared by concurrent readers. */
+  indexing?: Promise<TranscriptIndex> | undefined;
+  /** Turn in force for live transcript lines (SSE `facsimile`). */
+  liveTurn: string | null;
 }
+
+const TITLE_MAX = 120;
 
 /** Text parsed per event-loop turn while loading a window. ~40 ms of work at
  *  the measured ~25 MB/s, the event-loop stall ceiling of one slice. */
@@ -142,6 +169,8 @@ export class SessionRegistry extends EventEmitter {
   constructor(
     private readonly traceDir: string,
     private readonly traceRoot: string,
+    /** A session not written for this long is "idle" (TRACEDECK_IDLE_AFTER_MS). */
+    private readonly idleAfterMs: number,
   ) {
     super();
   }
@@ -186,17 +215,134 @@ export class SessionRegistry extends EventEmitter {
     await Promise.all(this.watchers.map((w) => w.close()));
   }
 
+  /** ONE row per sessionId (S5, D3 display merge): tracecap is the primary
+   *  sink when both hold the session, the other fills its gaps. */
   listSessions(): SessionInfo[] {
-    return [...this.sessions.values()].map((s) => ({
-      sink: s.sink,
-      sessionId: s.sessionId,
-      status: s.status,
-      lastSeq: s.lastSeq,
-      cwd: s.cwd,
-      startedAt: s.startedAt,
-      lastTs: s.lastTs,
-      agentKind: s.agentKind,
-    }));
+    const groups = new Map<string, SessionState[]>();
+    for (const s of this.sessions.values()) {
+      const g = groups.get(s.sessionId);
+      if (g) g.push(s);
+      else groups.set(s.sessionId, [s]);
+    }
+    const now = Date.now();
+    const rows: SessionInfo[] = [];
+    for (const g of groups.values()) {
+      g.sort((a, b) => (a.sink === b.sink ? 0 : a.sink === "tracecap" ? -1 : 1));
+      const p = g[0] as SessionState;
+      const pick = <T>(f: (s: SessionState) => T | null): T | null => {
+        for (const s of g) {
+          const v = f(s);
+          if (v !== null) return v;
+        }
+        return null;
+      };
+      const tsList = (f: (s: SessionState) => string | null): string[] =>
+        g.map(f).filter((t): t is string => t !== null).sort();
+      const lastTs = tsList((s) => s.lastTs).at(-1) ?? null;
+      const status = g.every((s) => s.status === "ended")
+        ? "ended"
+        : lastTs !== null && now - Date.parse(lastTs) > this.idleAfterMs
+          ? "idle"
+          : "live";
+      const ix = pick((s) => s.index);
+      const cwd = pick((s) => s.cwd);
+      rows.push({
+        sink: p.sink,
+        sinks: g.map((s) => s.sink),
+        sessionId: p.sessionId,
+        status,
+        lastSeq: p.lastSeq,
+        lastSeqs: Object.fromEntries(g.map((s) => [s.sink, s.lastSeq])),
+        cwd,
+        startedAt: tsList((s) => s.startedAt)[0] ?? null,
+        lastTs,
+        agentKind: pick((s) => s.agentKind),
+        title: pick((s) => (s.titleIsPrompt ? null : s.title)) ?? pick((s) => s.title),
+        slug: pick((s) => s.slug),
+        gitBranch: pick((s) => s.gitBranch),
+        projectId: cwd === null ? null : projectRootOf(cwd),
+        counts: {
+          turns: ix?.turns.length ?? null,
+          steps: ix?.steps ?? null,
+          agents: ix?.agents.size ?? null,
+          events: p.lastSeq,
+        },
+      });
+    }
+    return rows;
+  }
+
+  /** GET /api/projects: sessions grouped by project root (S1). */
+  listProjects(): ProjectInfo[] {
+    const byId = new Map<string, ProjectInfo>();
+    for (const s of this.listSessions()) {
+      if (s.projectId === null) continue;
+      const p = byId.get(s.projectId) ?? { id: s.projectId, name: path.posix.basename(s.projectId) || s.projectId, root: s.projectId, sessionCount: 0, lastTs: null };
+      p.sessionCount++;
+      if (s.lastTs !== null && (p.lastTs === null || s.lastTs > p.lastTs)) p.lastTs = s.lastTs;
+      byId.set(p.id, p);
+    }
+    return [...byId.values()].sort((a, b) => (b.lastTs ?? "").localeCompare(a.lastTs ?? ""));
+  }
+
+  /** The session's transcript index, brought up to date with the files
+   *  (incremental: only bytes appended since the last build are read). */
+  async transcriptIndex(sink: Sink, sessionId: string): Promise<TranscriptIndex | undefined> {
+    const state = this.sessions.get(this.key(sink, sessionId));
+    if (!state) return undefined;
+    state.indexing ??= buildIndex(state.index ?? emptyIndex(), transcriptSources(sink, state.dir))
+      .then((ix) => {
+        const changed = state.index === null;
+        state.index = ix;
+        state.liveTurn ??= ix.turn;
+        // The index saw the whole transcript: its first prompt beats one
+        // noted from a later window.
+        if (state.titleIsPrompt) state.title = null;
+        if (ix.aiTitle !== null) this.setTitle(state, ix.aiTitle, false);
+        else if (ix.firstPrompt !== null) this.setTitle(state, ix.firstPrompt, true);
+        state.slug ??= ix.slug;
+        state.gitBranch ??= ix.gitBranch;
+        if (changed) this.emit("session-list-changed");
+        return ix;
+      })
+      .finally(() => {
+        state.indexing = undefined;
+      });
+    return state.indexing;
+  }
+
+  async turns(sink: Sink, sessionId: string): Promise<TurnInfo[] | undefined> {
+    return (await this.transcriptIndex(sink, sessionId))?.turns;
+  }
+
+  /** One facsimile page. undefined: unknown session; null: malformed cursor. */
+  async facsimile(sink: Sink, sessionId: string, cursor: string | null, limit: number): Promise<FacsimilePage | null | undefined> {
+    const state = this.sessions.get(this.key(sink, sessionId));
+    if (!state) return undefined;
+    const at = cursor === null ? { f: 0, o: 0, t: null } : decodeCursor(cursor);
+    if (at === null) return null;
+    const ix = await this.transcriptIndex(sink, sessionId);
+    const page = await readFacsimilePage(transcriptSources(sink, state.dir), at, limit);
+    return { records: page.records, nextCursor: page.next === null ? null : encodeCursor(page.next), total: ix?.total ?? 0 };
+  }
+
+  private setTitle(state: SessionState, text: string, fromPrompt: boolean): void {
+    if (fromPrompt && state.title !== null) return;
+    const t = text.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX);
+    if (!t) return;
+    state.title = t;
+    state.titleIsPrompt = fromPrompt;
+  }
+
+  /** List metadata carried by a transcript line or a hook payload. */
+  private noteRaw(state: SessionState, e: DashEvent): void {
+    if (typeof e.raw !== "object" || e.raw === null) return;
+    const r = e.raw as Record<string, unknown>;
+    if (r.type === "ai-title" && typeof r.aiTitle === "string") this.setTitle(state, r.aiTitle, false);
+    else if (e.kind === "line" && isPrompt(r)) this.setTitle(state, promptText(r), true);
+    else if (e.kind === "hook" && e.event === "UserPromptSubmit" && typeof r.prompt === "string") this.setTitle(state, r.prompt, true);
+    if (state.slug === null && typeof r.slug === "string") state.slug = r.slug;
+    if (state.gitBranch === null && typeof r.gitBranch === "string") state.gitBranch = r.gitBranch;
   }
 
   /** Number of sessions currently holding a history window. Diagnostics and
@@ -415,6 +561,12 @@ export class SessionRegistry extends EventEmitter {
       hydrated: false,
       hydratedAt: ++this.hydrateClock,
       replayThrough: null,
+      title: null,
+      titleIsPrompt: false,
+      slug: null,
+      gitBranch: null,
+      index: null,
+      liveTurn: null,
     };
     this.sessions.set(k, state);
     // A session discovered by the boot scan is cold by definition: nothing is
@@ -476,10 +628,12 @@ export class SessionRegistry extends EventEmitter {
         if (state.startedAt === null) state.startedAt = e.ts;
         if (state.cwd === null && e.cwd) state.cwd = e.cwd;
         if (state.agentKind === null) state.agentKind = agentKindOf(e.raw);
+        this.noteRaw(state, e);
       }
       for (const text of readEdgeLines(filePath, "tail")) {
         const e = toDash(text);
         if (!e) continue;
+        this.noteRaw(state, e);
         if (e.seq >= state.lastSeq) {
           state.lastSeq = e.seq;
           state.lastTs = e.ts;
@@ -642,9 +796,22 @@ export class SessionRegistry extends EventEmitter {
     if (state.startedAt === null) state.startedAt = dashEvent.ts;
     state.lastTs = dashEvent.ts;
     if (state.agentKind === null) state.agentKind = agentKindOf(dashEvent.raw);
+    this.noteRaw(state, dashEvent);
     state.seqIndex.set(dashEvent.seq, dashEvent.raw);
     this.pushHistory(state, dashEvent);
-    if (!announced) this.emit("event", dashEvent);
+    if (announced) return;
+    this.emit("event", dashEvent);
+    // A transcript line, live: the facsimile view appends it (S3).
+    if (dashEvent.kind === "line" && typeof dashEvent.raw === "object" && dashEvent.raw !== null) {
+      const raw = dashEvent.raw as Record<string, unknown>;
+      const agentId = dashEvent.agent.id;
+      if (agentId === null) state.liveTurn = nextTurnId(raw, state.liveTurn);
+      const append: FacsimileAppend = {
+        sinkSessionId: this.key(state.sink, state.sessionId),
+        records: [toFacsimile({ raw, agentId }, state.liveTurn)],
+      };
+      this.emit("facsimile", append);
+    }
   }
 
   /** Appends to the session's bounded ring (MAX_EVENTS) and prunes the
