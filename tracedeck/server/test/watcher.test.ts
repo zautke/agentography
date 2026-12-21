@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import chokidar from "chokidar";
 import { watchSinkRoot } from "../src/watcher.js";
 
-describe("watchSinkRoot", () => {
+// chokidar polls every 2 s here and each test waits up to 10 s for its events;
+// vitest's 5 s default timed the first test out under a parallel run (5017 ms).
+describe("watchSinkRoot", { timeout: 20_000 }, () => {
   let root: string;
 
   beforeEach(() => {

@@ -22,6 +22,20 @@
 
 ### Added
 
+- tracedeck consolidation ui overhaul  server (`feat/tracedeck-consolidation-ui-overhaul--server`)
+  - 117 · [030ecb4](https://github.com/zautke/agentography/commit/030ecb41ec32ef60d3c403d810f9044d9c2c12ad) fix(web): stable virtualizer keys so trimmed lanes stop overlapping (W1)
+  - 118 · [1e5a670](https://github.com/zautke/agentography/commit/1e5a670f72f6c52003f4d9a74fa8415bbb55a7e5) refactor(server): delete the dead eventstream.jsonl stream plane (C2)
+  - 119 · [ccb41dc](https://github.com/zautke/agentography/commit/ccb41dc9bd876e2574cc15ee5f644b41607eea23) feat(server): one row per session, richer SessionInfo, projects, turns and facsimile (S1-S5)
+  - 120 · [0ba1ab6](https://github.com/zautke/agentography/commit/0ba1ab672c86311f173eeca5698ccbf7947e21a8) feat(server): join Tempo trace ids onto turns when TRACEDECK_TEMPO_URL is set (S6)
+  - 121 · [4776d9c](https://github.com/zautke/agentography/commit/4776d9ccd1f5f84d0420deffc3cc318cff24aa17) fix(server): never title a session from a harness-injected <...> prompt (S4)
+  - 129 · [3273408](https://github.com/zautke/agentography/commit/3273408737bec15abce930e61c935ce5d1cc512e) Merge branch 'feat/tracedeck-consolidation-ui-overhaul' into feat/tracedeck-consolidation-ui-overhaul--server
+  - 130 · [7f9f74b](https://github.com/zautke/agentography/commit/7f9f74b351bf7e5a572740de74d9471272571735) chore(config): TRACEDECK_IDLE_AFTER_MS and TRACEDECK_TEMPO_URL in .env.example and compose
+  - 131 · [2692d64](https://github.com/zautke/agentography/commit/2692d644e02308e9c98de340fd4e033540239913) fix(server): rebuild the transcript index when its sources change; root-only turn stats (Codex P2)
+  - 132 · [4746397](https://github.com/zautke/agentography/commit/4746397422d83af77647ce1d3ce3966b9599617c) fix(server): bind facsimile cursors to their sources; merge a resumed session's tail after its raw snapshot (Codex P2)
+  - 133 · [cd0aee8](https://github.com/zautke/agentography/commit/cd0aee8523962a8d01066ece0840399bb330dca4) test(server): give the watcher tests a timeout above their own poll budget
+  - 134 · [835f4e5](https://github.com/zautke/agentography/commit/835f4e534f397ebd05258f9818255f5caf812c3e) fix(server): facsimile pages never wait for the transcript index (R3)
+  - 135 · [c5f8a56](https://github.com/zautke/agentography/commit/c5f8a566f6f608756e4a492599b356c81b37091b) fix(server): subagent dedupe, idle announcements, turn state on replay (Codex P2)
+  - 136 · [d16d459](https://github.com/zautke/agentography/commit/d16d4594deee3db1723a7b3393cb83894a4fed3c) fix(server): carry a subagent's turn across its records and pages (Codex P2)
 - tracedeck consolidation ui overhaul  m1 (`feat/tracedeck-consolidation-ui-overhaul--m1`)
   - 115 · [1cb01af](https://github.com/zautke/agentography/commit/1cb01af30058fdcbec31b8a8faba24cdf4ffbe84) docs(continuity): record owner answers D1-D5 and workstream M1
   - 116 · [2be0fc2](https://github.com/zautke/agentography/commit/2be0fc2a3d688b4ac5ac24c58acf1b345877d4ed) feat(schema): canonical OTel GenAI semantic map
