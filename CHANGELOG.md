@@ -19,6 +19,13 @@
   - 120 · [45109c2](https://github.com/zautke/agentography/commit/45109c214fee821b4173e31e67c776d53fcb26dc) build(workspace): one pnpm workspace and lockfile at the repo root
   - 121 · [d3fd232](https://github.com/zautke/agentography/commit/d3fd23222cfbb4e96342aa0fdf638df7c6bc5947) fix(grafana): move GRAFANA_PORT from 4350 to 14552
 
+### Added
+
+- tracedeck consolidation ui overhaul  m1 (`feat/tracedeck-consolidation-ui-overhaul--m1`)
+  - 115 · [1cb01af](https://github.com/zautke/agentography/commit/1cb01af30058fdcbec31b8a8faba24cdf4ffbe84) docs(continuity): record owner answers D1-D5 and workstream M1
+  - 116 · [2be0fc2](https://github.com/zautke/agentography/commit/2be0fc2a3d688b4ac5ac24c58acf1b345877d4ed) feat(schema): canonical OTel GenAI semantic map
+  - 117 · [4fe4b40](https://github.com/zautke/agentography/commit/4fe4b40b032d08680202adae42b30fa680e7bf50) fix(schema): strict Prometheus suffixes and collector tool: span names
+
 ## [0.8.2] - 2026-12-20
 
 ### Changed
