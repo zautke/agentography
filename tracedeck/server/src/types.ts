@@ -121,7 +121,9 @@ export interface FacsimileRecord {
 export interface FacsimilePage {
   records: FacsimileRecord[];
   nextCursor: string | null;
-  total: number;
+  /** Records in the session's transcript; null until the background index of
+   *  the current source files completes. Pages never wait for it. */
+  total: number | null;
 }
 
 /** SSE `facsimile` event data: new transcript lines of a watched session. */

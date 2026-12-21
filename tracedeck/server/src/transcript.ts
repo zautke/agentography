@@ -296,7 +296,17 @@ function sourceId(src: TranscriptSource): string {
 /** Identity of a source set: every file's path + inode + tag, hashed. Bound
  *  into each facsimile cursor so a cursor never resumes against other files. */
 export function sourceGeneration(sources: TranscriptSource[]): string {
-  return createHash("sha1").update(sources.map(sourceId).join("\n")).digest("base64url").slice(0, 16);
+  return generationOf(sources.map(sourceId));
+}
+
+function generationOf(ids: string[]): string {
+  return createHash("sha1").update(ids.join("\n")).digest("base64url").slice(0, 16);
+}
+
+/** The source generation an index was built against; equal to
+ *  sourceGeneration() of the current sources while the index is current. */
+export function indexGeneration(ix: TranscriptIndex): string {
+  return generationOf(ix.sourceIds);
 }
 
 /** Brings `ix` up to date with `sources`. Offsets are only valid against the

@@ -83,6 +83,7 @@ describe("facsimile sources (Codex P2, PR #13)", () => {
     snapshot("switch");
     const stale = await get<unknown>(`/api/sessions/switch/facsimile?limit=2&cursor=${encodeURIComponent(first.body.nextCursor as string)}`);
     expect(stale).toEqual({ status: 409, body: { error: "stale cursor" } });
+    await registry.transcriptIndex("tracecap", "switch");
     const restart = await get<FacsimilePage>("/api/sessions/switch/facsimile");
     expect(restart.status).toBe(200);
     expect(restart.body.records.map((r) => r.uuid)).toEqual(["u1", "a1", "u2", "a2"]);
@@ -104,6 +105,38 @@ describe("facsimile sources (Codex P2, PR #13)", () => {
     expect(page.body.records.map((r) => r.uuid)).toEqual(["u1", "a1", "u2", "a2", "u3", "a3", "u4", "a4"]);
     expect(page.body.records.map((r) => r.turnId)).toEqual(["p1", "p1", "p2", "p2", "p3", "p3", "p4", "p4"]);
     expect(page.body.total).toBe(8);
+  });
+
+  // Integration smoke 2026-12-21: page 1 of a 3.7 GB session took 151 s
+  // because it waited for the full index.
+  it("serves the first page before the index completes (total null), and paging stays consistent once it lands", async () => {
+    const internals = registry as unknown as { transcriptIndex: (s: string, id: string) => Promise<unknown> };
+    const real = internals.transcriptIndex.bind(registry);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const order: string[] = [];
+    let built: Promise<unknown> = Promise.resolve();
+    vi.spyOn(internals, "transcriptIndex").mockImplementation((s, id) => {
+      built = gate.then(() => real(s, id)).then((ix) => {
+        order.push("index");
+        return ix;
+      });
+      return built;
+    });
+    const first = await get<FacsimilePage>("/api/sessions/switch/facsimile?limit=2");
+    order.push("page1");
+    expect(first.status).toBe(200);
+    expect(first.body.records.map((r) => r.uuid)).toEqual(["u1", "a1"]);
+    expect(first.body.total).toBeNull();
+    release();
+    await built;
+    expect(order).toEqual(["page1", "index"]);
+    // The cursor issued before the index landed still continues exactly.
+    const second = await get<FacsimilePage>(`/api/sessions/switch/facsimile?limit=2&cursor=${encodeURIComponent(first.body.nextCursor as string)}`);
+    expect(second.status).toBe(200);
+    expect(second.body.records.map((r) => r.uuid)).toEqual(["u2", "a2"]);
+    expect(second.body.records.map((r) => r.turnId)).toEqual(["p2", "p2"]);
+    expect(second.body.total).toBe(4);
   });
 
   it("pages across the snapshot/tail seam with a fresh cursor, skipping nothing", async () => {

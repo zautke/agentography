@@ -104,7 +104,8 @@ describe("REST routes — projects, turns, facsimile, one row per session", () =
     const all: FacsimilePage["records"] = [];
     let cursor: string | null = "";
     let pages = 0;
-    let total = -1;
+    let total: number | null = -1;
+    await registry.transcriptIndex("tracecap", "fx-session"); // total is null until the index lands
     const page = async (c: string): Promise<FacsimilePage> => {
       const res = await get<FacsimilePage>(`/api/sessions/fx-session/facsimile?limit=4&cursor=${encodeURIComponent(c)}`);
       expect(res.status).toBe(200);
@@ -132,6 +133,8 @@ describe("REST routes — projects, turns, facsimile, one row per session", () =
   });
 
   it("S3: falls back to transcript lines tailed into events.jsonl when there is no raw/ copy", async () => {
+    await registry.transcriptIndex("tracecap", LEGACY_ID);
+    await registry.transcriptIndex("legacy", LEGACY_ID);
     const { body } = await get<FacsimilePage>(`/api/sessions/${LEGACY_ID}/facsimile?sink=tracecap`);
     expect(body).toEqual({ records: [], nextCursor: null, total: 0 }); // only a hook line
     const legacy = await get<FacsimilePage>(`/api/sessions/${LEGACY_ID}/facsimile?sink=legacy&limit=2000`);

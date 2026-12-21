@@ -31,6 +31,7 @@
   - 130 · [7f9f74b](https://github.com/zautke/agentography/commit/7f9f74b351bf7e5a572740de74d9471272571735) chore(config): TRACEDECK_IDLE_AFTER_MS and TRACEDECK_TEMPO_URL in .env.example and compose
   - 131 · [2692d64](https://github.com/zautke/agentography/commit/2692d644e02308e9c98de340fd4e033540239913) fix(server): rebuild the transcript index when its sources change; root-only turn stats (Codex P2)
   - 132 · [4746397](https://github.com/zautke/agentography/commit/4746397422d83af77647ce1d3ce3966b9599617c) fix(server): bind facsimile cursors to their sources; merge a resumed session's tail after its raw snapshot (Codex P2)
+  - 133 · [cd0aee8](https://github.com/zautke/agentography/commit/cd0aee8523962a8d01066ece0840399bb330dca4) test(server): give the watcher tests a timeout above their own poll budget
 
 ## [0.8.2] - 2026-12-20
 

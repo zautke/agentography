@@ -26,6 +26,7 @@ import {
   nextTurnId,
   promptText,
   readFacsimilePage,
+  indexGeneration,
   sourceGeneration,
   toFacsimile,
   transcriptSources,
@@ -325,12 +326,21 @@ export class SessionRegistry extends EventEmitter {
     if (!state) return undefined;
     const decoded = cursor === null ? undefined : decodeCursor(cursor);
     if (decoded === null) return null;
-    const ix = await this.transcriptIndex(sink, sessionId);
     const sources = await transcriptSources(sink, state.dir);
     const g = sourceGeneration(sources);
     if (decoded !== undefined && decoded.g !== g) return "stale";
+    // A page is a sequential read from the cursor; it never waits for the
+    // index, whose first build of a multi-GB session takes minutes over the
+    // bind mount (151 s for 3.7 GB, integration smoke 2026-12-21). The index
+    // is brought up to date in the background, and `total` stays null until
+    // an index of these same sources exists.
+    this.transcriptIndex(sink, sessionId).catch((err: unknown) => {
+      console.error(`[tracedeck] transcript index failed for ${sink} ${sessionId}:`, err);
+    });
     const page = await readFacsimilePage(sources, decoded ?? { g, f: 0, o: 0, t: null }, limit);
-    return { records: page.records, nextCursor: page.next === null ? null : encodeCursor(page.next), total: ix?.total ?? 0 };
+    const ix = state.index;
+    const total = ix !== null && indexGeneration(ix) === g ? ix.total : null;
+    return { records: page.records, nextCursor: page.next === null ? null : encodeCursor(page.next), total };
   }
 
   private setTitle(state: SessionState, text: string, fromPrompt: boolean): void {
