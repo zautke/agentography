@@ -69,6 +69,9 @@ export function registerRestRoutes(app: Hono, registry: SessionRegistry, opts: {
     const page = await registry.facsimile(sink, sessionId, cursor === undefined || cursor === "" ? null : cursor, limit);
     if (page === undefined) return c.json({ error: "unknown session" }, 404);
     if (page === null) return c.json({ error: "bad cursor" }, 400);
+    // The session's transcript files changed since the cursor was issued:
+    // the client restarts from the first page (no cursor).
+    if (page === "stale") return c.json({ error: "stale cursor" }, 409);
     return c.json(page);
   });
 

@@ -5,9 +5,10 @@
 // Every read is bounded and yielding: one SLICE_BYTES chunk per event-loop
 // turn, synchronous reads (see tailer.ts readTailLines for why not async fs).
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { parseJsonLine } from "./adapter.js";
-import { MAX_LINE_BYTES } from "./tailer.js";
+import { MAX_LINE_BYTES, readTailLines } from "./tailer.js";
 import type { FacsimileRecord, Sink, TurnInfo } from "./types.js";
 
 const SLICE_BYTES = 1024 * 1024;
@@ -26,6 +27,9 @@ export interface TranscriptSource {
   mustContain: string | null;
   /** Main transcript lines run the turn state machine; subagent files do not. */
   main: boolean;
+  /** Extra identity beyond path + inode (e.g. a snapshot cutoff): a change
+   *  invalidates offsets and cursors exactly as a replaced file does. */
+  tag?: string;
   extract: (text: string) => TranscriptLine | null;
 }
 
@@ -46,7 +50,45 @@ function directSource(file: string, main: boolean, agentId: string | null): Tran
   };
 }
 
-export function transcriptSources(sink: Sink, dir: string): TranscriptSource[] {
+/** Transcript lines tracecap tailed into events.jsonl. `after`: keep only
+ *  lines captured after this time (ms) and not in `seen` (uuids). */
+function tailSource(file: string, after?: { ms: number; seen: Set<string> }): TranscriptSource {
+  const src: TranscriptSource = {
+    path: file,
+    mustContain: '"source":"tail"',
+    main: true,
+    extract: (text) => {
+      const env = parseJsonLine(text);
+      if (env?.source !== "tail") return null;
+      const raw = env.raw;
+      if (raw === null || typeof raw !== "object") return null;
+      const r = raw as Record<string, unknown>;
+      if (after) {
+        const ts = typeof env.ts === "string" ? Date.parse(env.ts) : NaN;
+        if (!(ts > after.ms)) return null;
+        const uuid = str(r.uuid);
+        if (uuid !== null && after.seen.has(uuid)) return null;
+      }
+      return { raw: r, agentId: str(env.agent_id) };
+    },
+  };
+  if (after) src.tag = `after:${Math.floor(after.ms)}`;
+  return src;
+}
+
+/** Lines at the end of a raw snapshot whose uuids guard the resumed-tail
+ *  merge against lines captured both before and after the snapshot write. */
+const SNAPSHOT_OVERLAP_LINES = 2000;
+
+function mtimeMs(file: string): number | null {
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return null;
+  }
+}
+
+export async function transcriptSources(sink: Sink, dir: string): Promise<TranscriptSource[]> {
   if (sink === "legacy") {
     return [
       {
@@ -63,36 +105,31 @@ export function transcriptSources(sink: Sink, dir: string): TranscriptSource[] {
       },
     ];
   }
+  const events = path.join(dir, "events.jsonl");
   const rawMain = path.join(dir, "raw", "transcript.jsonl");
-  if (existsSync(rawMain)) {
-    const subDir = path.join(dir, "raw", "subagents");
-    let subs: string[] = [];
-    try {
-      subs = readdirSync(subDir).filter((n) => n.endsWith(".jsonl")).sort();
-    } catch {
-      // no subagents
-    }
-    return [
-      directSource(rawMain, true, null),
-      ...subs.map((n) => directSource(path.join(subDir, n), false, n.replace(/^agent-/, "").replace(/\.jsonl$/, ""))),
-    ];
+  if (!existsSync(rawMain)) return [tailSource(events)];
+  const subDir = path.join(dir, "raw", "subagents");
+  let subs: string[] = [];
+  try {
+    subs = readdirSync(subDir).filter((n) => n.endsWith(".jsonl")).sort();
+  } catch {
+    // no subagents
   }
-  return [
-    {
-      path: path.join(dir, "events.jsonl"),
-      mustContain: '"source":"tail"',
-      main: true,
-      extract: (text) => {
-        const env = parseJsonLine(text);
-        if (env?.source !== "tail") return null;
-        const raw = env.raw;
-        if (raw === null || typeof raw !== "object") return null;
-        return { raw: raw as Record<string, unknown>, agentId: str(env.agent_id) };
-      },
-    },
+  const sources = [
+    directSource(rawMain, true, null),
+    ...subs.map((n) => directSource(path.join(subDir, n), false, n.replace(/^agent-/, "").replace(/\.jsonl$/, ""))),
   ];
+  // raw/ is the snapshot of the last SessionEnd. A resumed session keeps
+  // appending to events.jsonl: those newer tailed lines follow the snapshot.
+  const rawMs = mtimeMs(rawMain);
+  const evMs = mtimeMs(events);
+  if (rawMs !== null && evMs !== null && evMs > rawMs) {
+    const tail = await readTailLines(rawMain, SNAPSHOT_OVERLAP_LINES);
+    const seen = new Set(tail.lines.map((l) => str(parseJsonLine(l)?.uuid)).filter((u): u is string => u !== null));
+    sources.push(tailSource(events, { ms: rawMs, seen }));
+  }
+  return sources;
 }
-
 /** A real user prompt opens a turn: not meta, not a sidechain, not a compact
  *  summary, and text rather than a tool_result. */
 export function isPrompt(raw: Record<string, unknown>): boolean {
@@ -246,21 +283,30 @@ export function indexLine(ix: TranscriptIndex, line: TranscriptLine, main: boole
   if (r.type === "assistant") ix.steps++;
 }
 
-function sourceId(file: string): string {
+function sourceId(src: TranscriptSource): string {
+  let ino = "missing";
   try {
-    return `${file}#${statSync(file).ino}`;
+    ino = String(statSync(src.path).ino);
   } catch {
-    return `${file}#missing`;
+    // not written yet
   }
+  return `${src.path}#${ino}${src.tag === undefined ? "" : `#${src.tag}`}`;
+}
+
+/** Identity of a source set: every file's path + inode + tag, hashed. Bound
+ *  into each facsimile cursor so a cursor never resumes against other files. */
+export function sourceGeneration(sources: TranscriptSource[]): string {
+  return createHash("sha1").update(sources.map(sourceId).join("\n")).digest("base64url").slice(0, 16);
 }
 
 /** Brings `ix` up to date with `sources`. Offsets are only valid against the
  *  file they were read from: when the source set changes (events.jsonl
- *  replaced by a raw/transcript.jsonl copy at SessionEnd, a file replaced or
- *  truncated, a subagent file sorted in ahead of known ones), the index is
- *  rebuilt from scratch rather than resumed. Returns the index to keep. */
+ *  replaced by a raw/transcript.jsonl copy at SessionEnd, a new snapshot
+ *  cutoff after a resume, a file replaced or truncated, a subagent file
+ *  sorted in ahead of known ones), the index is rebuilt from scratch rather
+ *  than resumed. Returns the index to keep. */
 export async function buildIndex(prev: TranscriptIndex, sources: TranscriptSource[]): Promise<TranscriptIndex> {
-  const ids = sources.map((s) => sourceId(s.path));
+  const ids = sources.map(sourceId);
   const resumable = prev.sourceIds.every((id, i) => {
     if (ids[i] !== id) return false;
     try {
@@ -283,8 +329,10 @@ export async function buildIndex(prev: TranscriptIndex, sources: TranscriptSourc
   return ix;
 }
 
-/** Opaque facsimile cursor: source index, byte offset, turn in force there. */
-interface Cursor {
+/** Opaque facsimile cursor: source generation, source index, byte offset,
+ *  main-transcript turn in force there. */
+export interface Cursor {
+  g: string;
   f: number;
   o: number;
   t: string | null;
@@ -298,37 +346,38 @@ export function encodeCursor(c: Cursor): string {
 export function decodeCursor(s: string): Cursor | null {
   try {
     const c = JSON.parse(Buffer.from(s, "base64url").toString("utf8")) as Partial<Cursor>;
+    if (typeof c.g !== "string") return null;
     if (!Number.isInteger(c.f) || (c.f as number) < 0 || !Number.isInteger(c.o) || (c.o as number) < 0) return null;
     if (c.t !== null && typeof c.t !== "string") return null;
-    return { f: c.f as number, o: c.o as number, t: c.t };
+    return { g: c.g, f: c.f as number, o: c.o as number, t: c.t };
   } catch {
     return null;
   }
 }
 
-/** One page of facsimile records from `cursor`, in source order. */
+/** One page of facsimile records from `cursor`, in source order. The caller
+ *  checks `cursor.g` against the current sources first. */
 export async function readFacsimilePage(
   sources: TranscriptSource[],
   cursor: Cursor,
   limit: number,
 ): Promise<{ records: FacsimileRecord[]; next: Cursor | null }> {
   const records: FacsimileRecord[] = [];
+  const { g } = cursor;
   let { f, o, t } = cursor;
   while (f < sources.length) {
     const src = sources[f] as TranscriptSource;
-    // Subagent files carry their own promptId, not the main file's turn.
-    if (!src.main) t = null;
-    let turn = t;
+    // `t` is the main transcript's turn: subagent files carry their own
+    // promptId and leave it alone, so a main source after them continues it.
     o = await scanLines(src.path, o, (text) => {
       if (src.mustContain !== null && !text.includes(src.mustContain)) return true;
       const line = src.extract(text);
       if (!line) return true;
-      if (src.main && line.agentId === null) turn = nextTurnId(line.raw, turn);
-      records.push(toFacsimile(line, src.main ? turn : str(line.raw.promptId)));
+      if (src.main && line.agentId === null) t = nextTurnId(line.raw, t);
+      records.push(toFacsimile(line, src.main ? t : str(line.raw.promptId)));
       return records.length < limit;
     });
-    t = turn;
-    if (records.length >= limit) return { records, next: { f, o, t } };
+    if (records.length >= limit) return { records, next: { g, f, o, t } };
     f++;
     o = 0;
   }

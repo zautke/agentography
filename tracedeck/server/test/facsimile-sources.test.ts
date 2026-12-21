@@ -1,0 +1,124 @@
+// Codex P2s on PR #13: facsimile cursors are bound to their source files
+// (409 when they change), and a resumed session's newer tailed lines follow
+// its stale raw/ snapshot.
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Hono } from "hono";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { registerRestRoutes } from "../src/routes.js";
+import { SessionRegistry } from "../src/sessions.js";
+import type { FacsimilePage, TurnInfo } from "../src/types.js";
+
+const IDLE_MS = 60_000;
+const T0 = Date.UTC(2026, 11, 21, 10, 0, 0);
+/** tracecap's own envelope ts format: microseconds and an explicit offset. */
+const envTs = (ms: number): string => new Date(ms).toISOString().replace("Z", "123+00:00");
+
+function line(uuid: string, kind: "user" | "assistant", ms: number, promptId?: string): Record<string, unknown> {
+  return {
+    type: kind,
+    uuid,
+    ...(promptId === undefined ? {} : { promptId }),
+    message: { role: kind, content: kind === "user" ? `prompt ${uuid}` : [] },
+    timestamp: new Date(ms).toISOString(),
+  };
+}
+
+const tail = (raw: Record<string, unknown>, seq: number, capturedMs: number): string =>
+  JSON.stringify({ v: 1, ts: envTs(capturedMs), seq, session_id: "s", event: raw.type, source: "tail", tail_source: "transcript.jsonl", agent_id: null, raw }) + "\n";
+
+/** Session 1: two turns, captured at T0+0..3 s. */
+const FIRST = [line("u1", "user", T0, "p1"), line("a1", "assistant", T0 + 1000), line("u2", "user", T0 + 2000, "p2"), line("a2", "assistant", T0 + 3000)];
+
+describe("facsimile sources (Codex P2, PR #13)", () => {
+  let root: string;
+  let registry: SessionRegistry;
+  let app: Hono;
+  const dir = (id: string): string => path.join(root, "tracecap", id);
+
+  function writeFirstSession(id: string): void {
+    mkdirSync(dir(id), { recursive: true });
+    writeFileSync(path.join(dir(id), "events.jsonl"), FIRST.map((r, i) => tail(r, i + 1, Number(Date.parse(r.timestamp as string)))).join(""));
+    const t = new Date(T0 + 4000);
+    utimesSync(path.join(dir(id), "events.jsonl"), t, t);
+  }
+
+  /** poacher.sweep at SessionEnd: the raw/ snapshot, written at T0+10 s. */
+  function snapshot(id: string): void {
+    mkdirSync(path.join(dir(id), "raw"), { recursive: true });
+    const f = path.join(dir(id), "raw", "transcript.jsonl");
+    writeFileSync(f, FIRST.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    const t = new Date(T0 + 10_000);
+    utimesSync(f, t, t);
+  }
+
+  beforeEach(async () => {
+    root = mkdtempSync(path.join(tmpdir(), "tracedeck-fxsrc-"));
+    writeFirstSession("switch");
+    writeFirstSession("resume");
+    vi.spyOn(SessionRegistry.prototype as unknown as { rescanAfterReady: () => void }, "rescanAfterReady").mockImplementation(() => undefined);
+    registry = new SessionRegistry(path.join(root, "tracecap"), path.join(root, "legacy-absent"), IDLE_MS);
+    await registry.start();
+    await Promise.all((registry as unknown as { watchers: { close: () => Promise<void> }[] }).watchers.map((w) => w.close()));
+    app = new Hono();
+    registerRestRoutes(app, registry);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await registry.stop();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const get = async <T>(url: string): Promise<{ status: number; body: T }> => {
+    const res = await app.request(url);
+    return { status: res.status, body: (await res.json()) as T };
+  };
+
+  it("NEG: a cursor issued against events.jsonl is rejected with exactly 409 once raw/ replaces it; page 1 then reads all", async () => {
+    const first = await get<FacsimilePage>("/api/sessions/switch/facsimile?limit=2");
+    expect(first.body.records.map((r) => r.uuid)).toEqual(["u1", "a1"]);
+    expect(first.body.nextCursor).not.toBeNull();
+    snapshot("switch");
+    const stale = await get<unknown>(`/api/sessions/switch/facsimile?limit=2&cursor=${encodeURIComponent(first.body.nextCursor as string)}`);
+    expect(stale).toEqual({ status: 409, body: { error: "stale cursor" } });
+    const restart = await get<FacsimilePage>("/api/sessions/switch/facsimile");
+    expect(restart.status).toBe(200);
+    expect(restart.body.records.map((r) => r.uuid)).toEqual(["u1", "a1", "u2", "a2"]);
+    expect(restart.body.total).toBe(4);
+  });
+
+  it("a resumed session's newer tailed lines follow its raw/ snapshot, deduped by uuid", async () => {
+    snapshot("resume");
+    // Resume at T0+20 s: two new prompts. The tailer also re-captured a2 after
+    // the snapshot was written; uuid dedupe drops it.
+    const next = [line("a2", "assistant", T0 + 3000), line("u3", "user", T0 + 20_000, "p3"), line("a3", "assistant", T0 + 21_000), line("u4", "user", T0 + 22_000, "p4"), line("a4", "assistant", T0 + 23_000)];
+    appendFileSync(path.join(dir("resume"), "events.jsonl"), next.map((r, i) => tail(r, 5 + i, T0 + 20_000 + i * 1000)).join(""));
+    const t = new Date(T0 + 30_000);
+    utimesSync(path.join(dir("resume"), "events.jsonl"), t, t);
+
+    const turns = await get<{ turns: TurnInfo[] }>("/api/sessions/resume/turns");
+    expect(turns.body.turns.map((x) => [x.turnId, x.stepCount])).toEqual([["p1", 1], ["p2", 1], ["p3", 1], ["p4", 1]]);
+    const page = await get<FacsimilePage>("/api/sessions/resume/facsimile");
+    expect(page.body.records.map((r) => r.uuid)).toEqual(["u1", "a1", "u2", "a2", "u3", "a3", "u4", "a4"]);
+    expect(page.body.records.map((r) => r.turnId)).toEqual(["p1", "p1", "p2", "p2", "p3", "p3", "p4", "p4"]);
+    expect(page.body.total).toBe(8);
+  });
+
+  it("pages across the snapshot/tail seam with a fresh cursor, skipping nothing", async () => {
+    snapshot("resume");
+    appendFileSync(path.join(dir("resume"), "events.jsonl"), tail(line("u3", "user", T0 + 20_000, "p3"), 5, T0 + 20_000));
+    const t = new Date(T0 + 30_000);
+    utimesSync(path.join(dir("resume"), "events.jsonl"), t, t);
+    const seen: (string | null)[] = [];
+    let cursor: string | null = "";
+    while (cursor !== null) {
+      const res: { status: number; body: FacsimilePage } = await get<FacsimilePage>(`/api/sessions/resume/facsimile?limit=3&cursor=${encodeURIComponent(cursor)}`);
+      expect(res.status).toBe(200);
+      seen.push(...res.body.records.map((r) => r.uuid));
+      cursor = res.body.nextCursor;
+    }
+    expect(seen).toEqual(["u1", "a1", "u2", "a2", "u3"]);
+  });
+});

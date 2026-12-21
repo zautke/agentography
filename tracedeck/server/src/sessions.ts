@@ -26,6 +26,7 @@ import {
   nextTurnId,
   promptText,
   readFacsimilePage,
+  sourceGeneration,
   toFacsimile,
   transcriptSources,
   type TranscriptIndex,
@@ -290,7 +291,8 @@ export class SessionRegistry extends EventEmitter {
   async transcriptIndex(sink: Sink, sessionId: string): Promise<TranscriptIndex | undefined> {
     const state = this.sessions.get(this.key(sink, sessionId));
     if (!state) return undefined;
-    state.indexing ??= buildIndex(state.index ?? emptyIndex(), transcriptSources(sink, state.dir))
+    state.indexing ??= transcriptSources(sink, state.dir)
+      .then((sources) => buildIndex(state.index ?? emptyIndex(), sources))
       .then((ix) => {
         const changed = state.index === null;
         state.index = ix;
@@ -315,14 +317,19 @@ export class SessionRegistry extends EventEmitter {
     return (await this.transcriptIndex(sink, sessionId))?.turns;
   }
 
-  /** One facsimile page. undefined: unknown session; null: malformed cursor. */
-  async facsimile(sink: Sink, sessionId: string, cursor: string | null, limit: number): Promise<FacsimilePage | null | undefined> {
+  /** One facsimile page. undefined: unknown session; null: malformed cursor;
+   *  "stale": the cursor was issued against other source files (a raw/
+   *  snapshot appeared or changed, a file was replaced): restart at page 1. */
+  async facsimile(sink: Sink, sessionId: string, cursor: string | null, limit: number): Promise<FacsimilePage | null | "stale" | undefined> {
     const state = this.sessions.get(this.key(sink, sessionId));
     if (!state) return undefined;
-    const at = cursor === null ? { f: 0, o: 0, t: null } : decodeCursor(cursor);
-    if (at === null) return null;
+    const decoded = cursor === null ? undefined : decodeCursor(cursor);
+    if (decoded === null) return null;
     const ix = await this.transcriptIndex(sink, sessionId);
-    const page = await readFacsimilePage(transcriptSources(sink, state.dir), at, limit);
+    const sources = await transcriptSources(sink, state.dir);
+    const g = sourceGeneration(sources);
+    if (decoded !== undefined && decoded.g !== g) return "stale";
+    const page = await readFacsimilePage(sources, decoded ?? { g, f: 0, o: 0, t: null }, limit);
     return { records: page.records, nextCursor: page.next === null ? null : encodeCursor(page.next), total: ix?.total ?? 0 };
   }
 
