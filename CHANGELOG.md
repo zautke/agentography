@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Audit TraceDeck reuse and design the OpenTelemetry command center for agent conversations, signals and search `feat/otel-command-center`
+
 ## [0.8.2] - 2026-12-20
 
 ### Changed
