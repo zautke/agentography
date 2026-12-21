@@ -8,10 +8,30 @@ import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_EVENTS, MAX_HYDRATED, SessionRegistry } from "../src/sessions.js";
+import { cpSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { MAX_EVENTS, MAX_HYDRATED, RETRY_MIN_MS, SessionRegistry } from "../src/sessions.js";
 import { FileTailer } from "../src/tailer.js";
 
 const SESSION_ID = "bounded-history-session";
+const IDLE_MS = 60_000;
+
+/** Spies FileTailer.poll: the first `times` polls of a file whose path ends
+ *  with `suffix` throw an fs error with `code`; every other poll reads for
+ *  real. Returns that file's poll count. */
+function failPoll(suffix: string, code: string, times = 1): { calls: number } {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- re-bound with call() below
+  const real = FileTailer.prototype.poll;
+  const counter = { calls: 0 };
+  vi.spyOn(FileTailer.prototype, "poll").mockImplementation(function (this: FileTailer) {
+    if ((this as unknown as { filePath: string }).filePath.endsWith(suffix)) {
+      counter.calls++;
+      if (counter.calls <= times) throw Object.assign(new Error(`${code}: injected`), { code });
+    }
+    return real.call(this);
+  });
+  return counter;
+}
 
 function tracecapLine(seq: number): string {
   return JSON.stringify({
@@ -46,7 +66,7 @@ describe("SessionRegistry — bounded per-session history (P1b/P1a regression)",
 
     // legacy root deliberately absent — scanExisting("legacy", root) returns
     // early via existsSync, no legacy fixture needed for this test.
-    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"));
+    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"), IDLE_MS);
     await registry.start();
   });
 
@@ -120,7 +140,7 @@ describe("SessionRegistry — lazy hydration (2026-09-18 OOM regression)", () =>
         Array.from({ length: EVENTS_PER_SESSION }, (_, i) => lineFor(id, i + 1)).join("\n") + "\n";
       writeFileSync(path.join(dir, "events.jsonl"), lines, "utf8");
     }
-    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"));
+    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"), IDLE_MS);
     await registry.start();
   });
 
@@ -240,7 +260,7 @@ describe("SessionRegistry — bounded async boot scan (INC-2026-12-008)", () => 
       utimesSync(f, t, t);
       utimesSync(dir, t, t);
     }
-    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"));
+    registry = new SessionRegistry(traceDir, path.join(root, "legacy-does-not-exist"), IDLE_MS);
   });
 
   afterEach(async () => {
@@ -272,7 +292,8 @@ describe("SessionRegistry — bounded async boot scan (INC-2026-12-008)", () => 
       startedAt: new Date(Date.UTC(2026, 11, 8, 0, 0, 0, 1)).toISOString(),
       lastTs: new Date(Date.UTC(2026, 11, 8, 0, 0, 0, FILLER + 1)).toISOString(),
       agentKind: "claude",
-      status: "live",
+      // lastTs is far older than IDLE_MS (S4).
+      status: "idle",
     });
     expect(registry.hydratedSessionCount()).toBe(0);
   });
@@ -305,10 +326,6 @@ describe("SessionRegistry — non-blocking hydrate (tolerance sweep 2026-12-11)"
     return JSON.stringify({ v: 1, ts: new Date(Date.UTC(2026, 11, 11, 0, 0, 0, seq)).toISOString(), seq, session_id: sessionId, event: "PreToolUse", source: "hook", raw: { seq, pad: PAD } });
   }
 
-  function streamLine(n: number): string {
-    return JSON.stringify({ phase: "delta", event: { type: "delta", timestamp: new Date(Date.UTC(2026, 11, 12, 0, 0, n)).toISOString() } }) + "\n";
-  }
-
   beforeEach(async () => {
     root = mkdtempSync(path.join(tmpdir(), "tracedeck-nonblock-"));
     traceDir = path.join(root, "tracecap");
@@ -316,8 +333,7 @@ describe("SessionRegistry — non-blocking hydrate (tolerance sweep 2026-12-11)"
       mkdirSync(path.join(traceDir, id), { recursive: true });
       writeFileSync(path.join(traceDir, id, "events.jsonl"), Array.from({ length: n }, (_, i) => line(id, i + 1)).join("\n") + "\n");
     }
-    writeFileSync(path.join(traceDir, "live", "eventstream.jsonl"), streamLine(0));
-    registry = new SessionRegistry(traceDir, path.join(root, "legacy-absent"));
+    registry = new SessionRegistry(traceDir, path.join(root, "legacy-absent"), IDLE_MS);
     await registry.start();
   });
 
@@ -415,22 +431,89 @@ describe("SessionRegistry — non-blocking hydrate (tolerance sweep 2026-12-11)"
     await loading;
     expect(seen).toEqual([MAX_EVENTS * 2 + 1]);
   });
+});
 
-  it("emits stream lines appended since the session was announced, and only those", async () => {
-    const streamPath = path.join(traceDir, "live", "eventstream.jsonl");
-    const s = streamLine;
-    const seen: string[] = [];
-    registry.on("event", (e: { sessionId: string; kind: string; seq: number }) => {
-      if (e.sessionId === "live") seen.push(`${e.kind}:${e.seq}`);
+// S7 (INC-2026-12-013): reads over the bind mount failed with ENOMEM under host
+// memory pressure. The watchers' post-`ready` rescan is stubbed here: it polls
+// hydrated sessions on its own schedule and would race the injected failures.
+describe("SessionRegistry — transient read failures (S7)", () => {
+  const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "legacy", "1b0a5c72-6a22-4d88-80a1-1bcf752c0026");
+  const ID = "1b0a5c72-6a22-4d88-80a1-1bcf752c0026";
+  const LIVE_EVENTS = path.join("live", "events.jsonl");
+  let root: string;
+  let registry: SessionRegistry;
+  const handleFileChanged = (sink: string, id: string, file: string): void =>
+    (registry as unknown as { handleFileChanged: (s: string, i: string, f: string) => void }).handleFileChanged(sink, id, file);
+
+  function line(seq: number): string {
+    return JSON.stringify({ v: 1, ts: new Date(Date.UTC(2026, 11, 21, 0, 0, seq)).toISOString(), seq, session_id: "live", event: "PreToolUse", source: "hook", raw: { seq } });
+  }
+
+  beforeEach(async () => {
+    root = mkdtempSync(path.join(tmpdir(), "tracedeck-s7-"));
+    cpSync(FIXTURE, path.join(root, "legacy", ID), { recursive: true });
+    mkdirSync(path.join(root, "tracecap", "live"), { recursive: true });
+    writeFileSync(path.join(root, "tracecap", LIVE_EVENTS), [1, 2, 3].map(line).join("\n") + "\n");
+    vi.spyOn(SessionRegistry.prototype as unknown as { rescanAfterReady: () => void }, "rescanAfterReady").mockImplementation(() => undefined);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    registry = new SessionRegistry(path.join(root, "tracecap"), path.join(root, "legacy"), IDLE_MS);
+    await registry.start();
+    // Nor may chokidar's own 2 s poll notice the appends: these tests drive
+    // handleFileChanged by hand.
+    await Promise.all((registry as unknown as { watchers: { close: () => Promise<void> }[] }).watchers.map((w) => w.close()));
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await registry.stop();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  // The tailer cursor does not move on a failed read, so a backoff retry
+  // delivers the append even if the file never changes again.
+  it("retries a transient ENOMEM poll with backoff and delivers the append without another file change", async () => {
+    await registry.fullHistory("tracecap", "live");
+    const seen: number[] = [];
+    registry.on("event", (e: { sessionId: string; seq: number }) => {
+      if (e.sessionId === "live") seen.push(e.seq);
     });
-    appendFileSync(streamPath, s(1) + s(2)); // after the boot index: new; line 0 was indexed
+    const poll = failPoll(LIVE_EVENTS, "ENOMEM");
+    appendFileSync(path.join(root, "tracecap", LIVE_EVENTS), line(4) + "\n");
+    handleFileChanged("tracecap", "live", "events.jsonl");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(poll.calls).toBe(1);
+    expect(seen).toEqual([]); // the first read failed
+    await new Promise((r) => setTimeout(r, RETRY_MIN_MS + 300));
+    expect(poll.calls).toBe(2);
+    expect(seen).toEqual([4]);
+  });
+
+  it("does not retry a non-transient error (EACCES): the next watcher event reads again", async () => {
     await registry.fullHistory("tracecap", "live");
-    expect(seen).toEqual(["stream:1", "stream:2"]);
-    // Released, then re-read with one more line: only that line is new.
-    const internals = registry as unknown as { sessions: Map<string, unknown>; release: (s: unknown) => void };
-    internals.release(internals.sessions.get("tracecap:live"));
-    appendFileSync(streamPath, s(3));
-    await registry.fullHistory("tracecap", "live");
-    expect(seen).toEqual(["stream:1", "stream:2", "stream:3"]);
+    const poll = failPoll(LIVE_EVENTS, "EACCES");
+    handleFileChanged("tracecap", "live", "events.jsonl");
+    await new Promise((r) => setTimeout(r, RETRY_MIN_MS + 300));
+    expect(poll.calls).toBe(1);
+  });
+
+  // A legacy poll reads events.jsonl, then control.jsonl. events.poll() has
+  // already advanced its cursor when control.poll() fails, so its lines must be
+  // emitted then, or they are lost for good.
+  it("emits the legacy events lines it read when the control read fails", async () => {
+    const history = await registry.fullHistory("legacy", ID);
+    const eventsPath = path.join(root, "legacy", ID, "events.jsonl");
+    const last = readFileSync(eventsPath, "utf8").trimEnd().split("\n").at(-1) as string;
+    const next = { ...(JSON.parse(last) as Record<string, unknown>), seq: 1000 };
+    const before = history.length;
+    const seen: number[] = [];
+    registry.on("event", (e: { sessionId: string; seq: number }) => {
+      if (e.sessionId === ID) seen.push(e.seq);
+    });
+    failPoll("control.jsonl", "ENOMEM");
+    appendFileSync(eventsPath, JSON.stringify(next) + "\n");
+    handleFileChanged("legacy", ID, "events.jsonl");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seen.length).toBe(1);
+    expect((await registry.fullHistory("legacy", ID)).length).toBe(before + 1);
   });
 });

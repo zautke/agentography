@@ -4,6 +4,7 @@ import type { DashEvent } from "../../types/dashEvent";
 import type { SessionKey } from "../../lib/sessionKey";
 import type { FollowState, Selection } from "../../stores/sessionStore";
 import { buildLaneItems, type LaneItem } from "../../lib/laneItems";
+import { laneIndexOf } from "../../lib/lensNav";
 import {
   AttachmentRow,
   MarkerRow,
@@ -53,27 +54,49 @@ export function Lane({
   const parentRef = useRef<HTMLDivElement>(null);
   const items = useMemo(() => buildLaneItems(events), [events]);
 
+  // Row heights are measured and cached per key. With the default index keys,
+  // the store's 6000-event front trim shifted every row onto the cached height
+  // of the row that used to sit at its index, so rows overlapped
+  // (TanStack virtual #1133, #1423). Stable keys keep each row's own height.
+  const getItemKey = useCallback((index: number) => items[index]?.key ?? index, [items]);
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => ESTIMATED_ROW_HEIGHT,
+    getItemKey,
+    // Follow appends while live, including the append-plus-front-trim update
+    // that keeps the count at the cap (the old count-grew check missed it).
+    anchorTo: "end",
+    followOnAppend: follow === "live",
+    scrollEndThreshold: SCROLL_PAUSE_THRESHOLD_PX,
     overscan: 12,
   });
 
-  const itemsLenRef = useRef(items.length);
+  // "Jump to live" (or any switch back to live) scrolls to the newest row now,
+  // not at the next append.
+  const prevFollowRef = useRef(follow);
   useEffect(() => {
-    const grew = items.length > itemsLenRef.current;
-    itemsLenRef.current = items.length;
-    if (grew && follow === "live") {
+    const wasLive = prevFollowRef.current === "live";
+    prevFollowRef.current = follow;
+    if (follow === "live" && !wasLive && items.length > 0) {
       virtualizer.scrollToIndex(items.length - 1, { align: "end" });
     }
-  }, [items.length, follow, virtualizer]);
+  }, [follow, items.length, virtualizer]);
 
   useEffect(() => {
     if (scrubSeq === null) return;
     const idx = items.findIndex((it) => it.seq === scrubSeq);
     if (idx >= 0) virtualizer.scrollToIndex(idx, { align: "center" });
   }, [scrubSeq, items, virtualizer]);
+
+  // Keyboard selection (j/k, J/K, g/G) brings the selected row into view.
+  const lastSelected = useRef(selected);
+  useEffect(() => {
+    if (selected === lastSelected.current) return;
+    lastSelected.current = selected;
+    const idx = laneIndexOf(items, selected);
+    if (idx >= 0) virtualizer.scrollToIndex(idx, { align: "auto" });
+  }, [selected, items, virtualizer]);
 
   const handleScroll = useCallback(() => {
     const el = parentRef.current;

@@ -1,57 +1,31 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useSessionListState } from "../../stores/hooks";
-import { getSessionStore } from "../../stores/registry";
-import { sessionListStore } from "../../stores/sessionListStore";
 import { makeSessionKey } from "../../lib/sessionKey";
-import { fetchSessionSummaries } from "../../lib/sessionsApi";
-import { USE_MOCK } from "../../lib/bootstrap";
 import type { SessionSummary } from "../../types/dashEvent";
 import { Badge } from "../shared/Badge";
 import { StatusDot } from "../shared/StatusDot";
 import { formatDateClock, relativeTime } from "../../lib/time";
+import {
+  DEFAULT_FILTERS,
+  NOISE_SEQ_THRESHOLD,
+  filterMatch,
+  projectIdOf,
+  projectNameOf,
+  sinksOf,
+  type Filters,
+  type GroupSort,
+  type ViewMode,
+} from "../../lib/sessionFilters";
+import { buildPath } from "../../lib/route";
 
-const POLL_INTERVAL_MS = 4000;
 const RELATIVE_TICK_MS = 30_000;
-const NOISE_SEQ_THRESHOLD = 5; // hide one-shot `-p` runs when noise filter on
 
-function projectNameOf(cwd: string | null): string {
-  if (!cwd) return "unknown";
-  const parts = cwd.split(/[\\/]/).filter(Boolean);
-  return parts.at(-1) ?? cwd;
-}
-
-function agentCountOf(sink: SessionSummary["sink"], sessionId: string): number {
-  const entry = getSessionStore(makeSessionKey(sink, sessionId));
-  return entry ? entry.store.getState().agentEvents.size : 0;
-}
 
 // ---------------------------------------------------------------------------
 // Filter / view state (persisted to localStorage as one blob)
 
-type ViewMode = "linear" | "grouped";
-type GroupSort = "recent" | "alpha";
 type SortCol = "default" | "startedAt" | "lastTs" | "lastSeq";
-
-interface Filters {
-  sink: "all" | "tracecap" | "legacy";
-  liveOnly: boolean;
-  agentKind: string | null; // null = all
-  started: "all" | "today" | "7d";
-  lastActive: "all" | "1h" | "24h";
-  hideNoise: boolean;
-  search: string;
-}
-
-const DEFAULT_FILTERS: Filters = {
-  sink: "all",
-  liveOnly: false,
-  agentKind: null,
-  started: "all",
-  lastActive: "all",
-  hideNoise: false,
-  search: "",
-};
 
 interface ViewPrefs {
   mode: ViewMode;
@@ -87,40 +61,15 @@ function loadPrefs(): ViewPrefs {
   }
 }
 
-function filterMatch(s: SessionSummary, f: Filters, now: number): boolean {
-  if (f.sink !== "all" && s.sink !== f.sink) return false;
-  if (f.liveOnly && s.status !== "live") return false;
-  if (f.agentKind !== null && (s.agentKind ?? "unknown") !== f.agentKind) return false;
-  if (f.hideNoise && s.lastSeq < NOISE_SEQ_THRESHOLD) return false;
-  if (f.started !== "all") {
-    if (!s.startedAt) return false;
-    const t = new Date(s.startedAt).getTime();
-    if (f.started === "today") {
-      const midnight = new Date(now).setHours(0, 0, 0, 0);
-      if (t < midnight) return false;
-    } else if (now - t > 7 * 86_400_000) return false;
-  }
-  if (f.lastActive !== "all") {
-    if (!s.lastTs) return false;
-    const t = new Date(s.lastTs).getTime();
-    const win = f.lastActive === "1h" ? 3_600_000 : 86_400_000;
-    if (now - t > win) return false;
-  }
-  if (f.search) {
-    const q = f.search.toLowerCase();
-    if (!projectNameOf(s.cwd).toLowerCase().includes(q) && !s.sessionId.toLowerCase().includes(q)) return false;
-  }
-  return true;
-}
-
 // ---------------------------------------------------------------------------
 
-export function SessionList() {
+export function SessionList({ projectId = null }: { projectId?: string | null }) {
   // Select the stable Map reference itself, not a derived array — a fresh
   // array/object returned from a zustand selector on every call breaks
   // useSyncExternalStore's snapshot caching and causes an infinite render
   // loop. Derive the array with useMemo instead, keyed on the Map reference.
   const bySessionKey = useSessionListState((s) => s.bySessionKey);
+  const status = useSessionListState((s) => s.connectionStatus);
   const navigate = useNavigate();
 
   const [initial] = useState(loadPrefs);
@@ -155,52 +104,11 @@ export function SessionList() {
     return () => window.clearInterval(t);
   }, []);
 
-  // `/` focuses search
-  useEffect(() => {
-    function onKey(e: KeyboardEvent): void {
-      if (e.key === "/" && document.activeElement?.tagName !== "INPUT") {
-        e.preventDefault();
-        searchRef.current?.focus();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  // This page needs only session metadata (live badges, counts) — it must
-  // not hold the full /api/stream firehose open just to show a list
-  // (QG1 finding). Poll the REST companion instead; SessionPage owns the
-  // scoped SSE connection for whichever one session is actually being
-  // viewed (sessionStream.ts). Skipped in mock mode, where startMockStream
-  // already owns sessionListStore and there is no real server to poll.
-  useEffect(() => {
-    if (USE_MOCK) return;
-    let cancelled = false;
-    let timer: number | undefined;
-
-    function poll(): void {
-      void fetchSessionSummaries()
-        .then((sessions) => {
-          if (cancelled) return;
-          sessionListStore.getState().setSessions(1, sessions);
-          sessionListStore.getState().setConnectionStatus("live");
-        })
-        .catch(() => {
-          if (!cancelled) sessionListStore.getState().setConnectionStatus("error");
-        })
-        .finally(() => {
-          if (!cancelled) timer = window.setTimeout(poll, POLL_INTERVAL_MS);
-        });
-    }
-
-    poll();
-    return () => {
-      cancelled = true;
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
-  }, []);
-
-  const all = useMemo(() => Array.from(bySessionKey.values()), [bySessionKey]);
+  // Polling of GET /api/sessions moved to the App shell (sidebar needs it everywhere).
+  const all = useMemo(
+    () => Array.from(bySessionKey.values()).filter((s) => !projectId || projectIdOf(s) === projectId),
+    [bySessionKey, projectId],
+  );
 
   const agentKinds = useMemo(() => {
     const kinds = new Set<string>();
@@ -290,7 +198,7 @@ export function SessionList() {
       <tr
         key={key}
         onClick={() => {
-          void navigate(`/session/${encodeURIComponent(key)}`);
+          void navigate(buildPath({ project: projectIdOf(s), sinkSession: key }));
         }}
         className={`cursor-pointer border-b border-[var(--color-border-secondary)] hover:bg-[var(--color-bg-secondary)] ${
           s.status === "live" ? "border-l-2 border-l-[var(--color-accent-primary)]" : "border-l-2 border-l-transparent"
@@ -300,10 +208,16 @@ export function SessionList() {
           <StatusDot status={s.status === "live" ? "running" : "skipped"} pulse={s.status === "live"} />
         </td>
         <td className={`px-4 py-2.5 font-medium text-[var(--color-text-primary)] ${indent ? "pl-8" : ""}`}>
-          {projectNameOf(s.cwd)}
+          {s.title ?? projectNameOf(s.cwd)}
         </td>
         <td className="px-4 py-2.5">
-          <Badge tone={s.sink === "tracecap" ? "accent" : "neutral"}>{s.sink}</Badge>
+          <span className="flex gap-1">
+            {sinksOf(s).map((k) => (
+              <Badge key={k} tone={k === "tracecap" ? "accent" : "neutral"}>
+                {k}
+              </Badge>
+            ))}
+          </span>
         </td>
         <td className="px-4 py-2.5 font-mono text-xs text-[var(--color-text-secondary)]">
           {formatDateClock(s.startedAt)}
@@ -316,7 +230,7 @@ export function SessionList() {
         </td>
         <td className="px-4 py-2.5 font-mono text-xs text-[var(--color-text-secondary)]">{s.lastSeq}</td>
         <td className="px-4 py-2.5 font-mono text-xs text-[var(--color-text-secondary)]">
-          {agentCountOf(s.sink, s.sessionId)}
+          {s.counts?.agents ?? "—"}
         </td>
       </tr>
     );
@@ -326,12 +240,11 @@ export function SessionList() {
     return (
       <div className="mx-auto max-w-[var(--max-width-content)] px-6 py-16 text-center text-[var(--color-text-secondary)]">
         <p className="text-[var(--font-size-md)]">
-          tracecap watches your Claude Code sessions automatically — start one to see it appear here.
-        </p>
-        <p className="mt-4 font-mono text-xs">
-          tracecap sink: C:\Users\me\.claude\traces
-          <br />
-          legacy sink: C:\Users\me\.claude-traces
+          {status === "live"
+            ? "tracecap watches your Claude Code sessions automatically — start one to see it appear here."
+            : status === "error"
+              ? "The TraceDeck server is not answering. Retrying…"
+              : "Loading conversations…"}
         </p>
       </div>
     );
@@ -387,6 +300,7 @@ export function SessionList() {
         </FilterButton>
         <input
           ref={searchRef}
+          data-td-search
           type="search"
           placeholder="search  ( / )"
           value={filters.search}
@@ -478,7 +392,7 @@ function Th({ children, onClick }: { children?: ReactNode; onClick?: () => void 
 }
 
 /** Segmented text toggle — active bright, inactive muted (Inspector tab convention). */
-function ModeToggle<T extends string>({
+export function ModeToggle<T extends string>({
   value,
   options,
   onChange,
@@ -509,7 +423,7 @@ function ModeToggle<T extends string>({
   );
 }
 
-function FilterButton({
+export function FilterButton({
   active,
   title,
   onClick,
@@ -537,7 +451,7 @@ function FilterButton({
 }
 
 /** Cycles through options on click; shows `label: value`. */
-function FilterCycle<T extends string>({
+export function FilterCycle<T extends string>({
   label,
   value,
   options,

@@ -6,7 +6,6 @@ import {
   legacyToDashEvent,
   mergeLegacyEnvelopes,
   parseLegacyLine,
-  tracecapStreamToDashEvent,
   tracecapToDashEvent,
   type LegacyEnvelope,
 } from "../src/adapter.js";
@@ -253,32 +252,5 @@ describe("tracecap adapter", () => {
     const dashEvent = expectNotNull(tracecapToDashEvent(env));
     expect(dashEvent.kind).toBe("marker");
     expect(dashEvent.agent).toEqual({ id: null, depth: 0, parentToolUseId: null });
-  });
-
-  it("maps Plane 2 eventstream lines (kind=stream), preferring nested event.type over phase", () => {
-    const line = JSON.stringify({ phase: "live", event: { type: "message_start", timestamp: "2026-07-07T00:00:03Z" } });
-    const dashEvent = tracecapStreamToDashEvent(line, "abc123", 3, "C:\\traces\\abc123\\eventstream.jsonl", "2026-07-07T00:00:04Z");
-    expect(dashEvent).not.toBeNull();
-    expect(dashEvent?.kind).toBe("stream");
-    expect(dashEvent?.event).toBe("message_start");
-    expect(dashEvent?.ts).toBe("2026-07-07T00:00:03Z");
-    expect(dashEvent?.seq).toBe(3);
-    expect(dashEvent?.source).toEqual({
-      path: "C:\\traces\\abc123\\eventstream.jsonl",
-      offset: null,
-      len: null,
-      lineNo: 3,
-    });
-  });
-
-  it("falls back to phase and read-time when the nested event carries neither type nor timestamp", () => {
-    const line = JSON.stringify({ phase: "history", raw_text: "hello" });
-    const dashEvent = tracecapStreamToDashEvent(line, "abc123", 0, "C:\\traces\\abc123\\eventstream.jsonl", "2026-07-07T00:00:05Z");
-    expect(dashEvent?.event).toBe("history");
-    expect(dashEvent?.ts).toBe("2026-07-07T00:00:05Z");
-  });
-
-  it("returns null for a malformed eventstream line instead of throwing", () => {
-    expect(tracecapStreamToDashEvent("not json", "abc123", 0, "path", "ts")).toBeNull();
   });
 });

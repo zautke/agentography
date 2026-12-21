@@ -193,7 +193,7 @@ export function legacyToDashEvent(envelope: LegacyEnvelope): DashEvent | null {
 }
 
 // ---------------------------------------------------------------------------
-// tracecap sink (Plane 1: events.jsonl). Plane 2 (eventstream.jsonl) below.
+// tracecap sink: events.jsonl.
 // ---------------------------------------------------------------------------
 
 export function parseTracecapLine(text: string): Record<string, unknown> | null {
@@ -264,42 +264,5 @@ export function tracecapToDashEvent(env: Record<string, unknown>): DashEvent | n
     idx,
     source,
     raw,
-  });
-}
-
-/** tracecap Plane 2 (eventstream.jsonl) — a raw tee of an external SSE feed,
- *  no session_id/seq/ts of its own. sessionId is injected from the sink
- *  directory name; seq is the tailer's own 0-based line index, namespaced
- *  separately in the SSE id (`stream:<lineNo>`, sse-protocol.md §2). */
-export function tracecapStreamToDashEvent(
-  text: string,
-  sessionId: string,
-  lineNo: number,
-  eventstreamPath: string,
-  readTimeIso: string,
-): DashEvent | null {
-  const record = parseJsonLine(text);
-  if (record === null) return null;
-
-  const nested = asRecord(record.event);
-  const nestedType = asString(nested.type);
-  const phase = asString(record.phase);
-  const ts = asString(nested.timestamp) ?? readTimeIso;
-
-  return DashEvent.parse({
-    schemaV: 1,
-    sink: "tracecap",
-    sessionId,
-    seq: lineNo,
-    ts,
-    kind: "stream",
-    event: nestedType ?? phase,
-    toolName: null,
-    cwd: null,
-    permissionMode: null,
-    agent: ROOT_LINEAGE,
-    idx: null,
-    source: { path: eventstreamPath, offset: null, len: null, lineNo },
-    raw: record,
   });
 }

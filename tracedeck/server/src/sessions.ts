@@ -3,7 +3,7 @@
 // Read-only downstream: never opens .offsets.json, never writes to any sink
 // file (architecture.md §3 item 5, sse-protocol.md §4).
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { FSWatcher } from "chokidar";
@@ -12,12 +12,30 @@ import {
   mergeLegacyEnvelopes,
   parseLegacyLine,
   parseTracecapLine,
-  tracecapStreamToDashEvent,
   tracecapToDashEvent,
   type LegacyEnvelope,
 } from "./adapter.js";
-import { FileTailer, readEdgeLines, readTailLines } from "./tailer.js";
-import type { DashEvent, SessionInfo, Sink } from "./types.js";
+import { FileTailer, readEdgeLines, readTailLines, type TailResult } from "./tailer.js";
+import { projectRootOf } from "./projects.js";
+import {
+  buildIndex,
+  agentTurnId,
+  decodeCursor,
+  emptyIndex,
+  encodeCursor,
+  isPrompt,
+  nextTurnId,
+  pastEnd,
+  promptText,
+  readFacsimilePage,
+  indexGeneration,
+  sourceGeneration,
+  toFacsimile,
+  transcriptSources,
+  type AgentTurns,
+  type TranscriptIndex,
+} from "./transcript.js";
+import type { DashEvent, FacsimileAppend, FacsimilePage, ProjectInfo, SessionInfo, Sink, TurnInfo } from "./types.js";
 import { watchSinkRoot } from "./watcher.js";
 
 interface SessionState {
@@ -33,27 +51,39 @@ interface SessionState {
   history: DashEvent[]; // seq-ordered, per session — serves `since=` catch-up
   seqIndex: Map<number, unknown>; // seq -> raw payload, for /raw?seq=
   legacyTailers?: { events: FileTailer; control: FileTailer };
-  tracecapTailers?: { events: FileTailer; stream: FileTailer };
-  streamLineNo: number;
+  tracecapTailers?: { events: FileTailer };
   /** False once history+seqIndex have been released to bound total memory.
    *  Metadata (cwd/startedAt/lastTs/lastSeq/agentKind) survives release, so a
    *  released session still appears correctly in the session list. */
   hydrated: boolean;
   /** Monotonic counter marking the last hydrate, for LRU eviction. */
   hydratedAt: number;
-  /** Set while a disk load re-reads history: events up to `seq`, and stream
-   *  lines starting before byte `streamBytes`, were already announced (emitted
-   *  live, or listed by the boot index) and are recorded but not re-emitted.
+  /** Set while a disk load re-reads history: events up to `seq` were already
+   *  announced (emitted live, or listed by the boot index) and are recorded but
+   *  not re-emitted.
    *  Anything past them was appended since and is emitted, as the load
    *  consumes it and the watcher's next poll will find nothing (Codex P2,
    *  PR #8). Per session: a global flag let one session's load swallow every
    *  other session's live events. */
-  replayThrough: { seq: number; streamBytes: number } | null;
-  /** End of the last eventstream.jsonl line announced, in bytes. */
-  streamBytes: number;
+  replayThrough: { seq: number } | null;
   /** The in-flight disk load, shared by every concurrent reader. */
   loading?: Promise<void> | undefined;
+  title: string | null;
+  /** True while `title` is the first prompt, so an ai-title record replaces it. */
+  titleIsPrompt: boolean;
+  slug: string | null;
+  gitBranch: string | null;
+  /** Transcript index (turns, counts), built on first /turns or /facsimile read. */
+  index: TranscriptIndex | null;
+  /** The in-flight index build, shared by concurrent readers. */
+  indexing?: Promise<TranscriptIndex> | undefined;
+  /** Turn in force for live transcript lines (SSE `facsimile`). */
+  liveTurn: string | null;
+  /** The same for each subagent's records. */
+  agentTurns: AgentTurns;
 }
+
+const TITLE_MAX = 120;
 
 /** Text parsed per event-loop turn while loading a window. ~40 ms of work at
  *  the measured ~25 MB/s, the event-loop stall ceiling of one slice. */
@@ -113,6 +143,22 @@ export const MAX_EVENTS = 6000;
  *  backstop for a client that connects with no `since=` at all. */
 export const MAX_HYDRATED = 12;
 
+/** Longest wait before a live -> idle transition reaches connected clients. */
+const IDLE_CHECK_MS = 30_000;
+
+/** Backoff bounds for retrying a read after a transient fs error. */
+export const RETRY_MIN_MS = 1000;
+export const RETRY_MAX_MS = 60_000;
+
+/** Errors that a later read can succeed past: host memory pressure and I/O
+ *  hiccups over the bind mount. EACCES/ENOENT are not retried; the next
+ *  watcher event reads again anyway. */
+const TRANSIENT_FS_CODES = new Set(["ENOMEM", "EIO", "EAGAIN", "EBUSY", "EMFILE", "ENFILE", "ETIMEDOUT"]);
+export function isTransientFsError(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && TRANSIENT_FS_CODES.has(code);
+}
+
 /** Boot-scan progress, served by /healthz. */
 export interface ScanStatus {
   ready: boolean;
@@ -127,10 +173,15 @@ export class SessionRegistry extends EventEmitter {
   private hydrateClock = 0;
   private scan: ScanStatus = { ready: false, indexed: 0, total: 0 };
   private stopped = false;
+  private idleTimer: NodeJS.Timeout | undefined;
+  /** Pending backoff retries after transient fs errors, keyed by what they retry. */
+  private retries = new Map<string, { delay: number; timer: NodeJS.Timeout | null }>();
 
   constructor(
     private readonly traceDir: string,
     private readonly traceRoot: string,
+    /** A session not written for this long is "idle" (TRACEDECK_IDLE_AFTER_MS). */
+    private readonly idleAfterMs: number,
   ) {
     super();
   }
@@ -148,12 +199,22 @@ export class SessionRegistry extends EventEmitter {
     this.scan.ready = true;
     this.emit("session-list-changed");
     if (this.stopped) return;
+    // Going idle is the absence of an event, so nothing else announces it.
+    let live = this.liveIds();
+    this.idleTimer = setInterval(() => {
+      const next = this.liveIds();
+      if (next === live) return;
+      live = next;
+      this.emit("session-list-changed");
+    }, Math.min(this.idleAfterMs, IDLE_CHECK_MS));
+    this.idleTimer.unref();
     this.watchers.push(
       watchSinkRoot("tracecap", this.traceDir, {
         onSessionAdded: (id) => this.ensureSession("tracecap", this.traceDir, id, true),
         onSessionRemoved: (id) => this.markDeleted("tracecap", id),
         onFileChanged: (id, file) => this.handleFileChanged("tracecap", id, file),
         onReady: () => this.rescanAfterReady("tracecap", this.traceDir),
+        onError: () => this.rescanWithBackoff("tracecap", this.traceDir),
       }),
     );
     this.watchers.push(
@@ -162,26 +223,169 @@ export class SessionRegistry extends EventEmitter {
         onSessionRemoved: (id) => this.markDeleted("legacy", id),
         onFileChanged: (id, file) => this.handleFileChanged("legacy", id, file),
         onReady: () => this.rescanAfterReady("legacy", this.traceRoot),
+        onError: () => this.rescanWithBackoff("legacy", this.traceRoot),
       }),
     );
   }
 
+  /** The sessions currently listed "live", as one comparable string. */
+  private liveIds(): string {
+    return this.listSessions().filter((s) => s.status === "live").map((s) => s.sessionId).sort().join();
+  }
+
   async stop(): Promise<void> {
     this.stopped = true;
+    clearInterval(this.idleTimer);
+    for (const r of this.retries.values()) if (r.timer) clearTimeout(r.timer);
+    this.retries.clear();
     await Promise.all(this.watchers.map((w) => w.close()));
   }
 
+  /** ONE row per sessionId (S5, D3 display merge): tracecap is the primary
+   *  sink when both hold the session, the other fills its gaps. */
   listSessions(): SessionInfo[] {
-    return [...this.sessions.values()].map((s) => ({
-      sink: s.sink,
-      sessionId: s.sessionId,
-      status: s.status,
-      lastSeq: s.lastSeq,
-      cwd: s.cwd,
-      startedAt: s.startedAt,
-      lastTs: s.lastTs,
-      agentKind: s.agentKind,
-    }));
+    const groups = new Map<string, SessionState[]>();
+    for (const s of this.sessions.values()) {
+      const g = groups.get(s.sessionId);
+      if (g) g.push(s);
+      else groups.set(s.sessionId, [s]);
+    }
+    const now = Date.now();
+    const rows: SessionInfo[] = [];
+    for (const g of groups.values()) {
+      g.sort((a, b) => (a.sink === b.sink ? 0 : a.sink === "tracecap" ? -1 : 1));
+      const p = g[0] as SessionState;
+      const pick = <T>(f: (s: SessionState) => T | null): T | null => {
+        for (const s of g) {
+          const v = f(s);
+          if (v !== null) return v;
+        }
+        return null;
+      };
+      const tsList = (f: (s: SessionState) => string | null): string[] =>
+        g.map(f).filter((t): t is string => t !== null).sort();
+      const lastTs = tsList((s) => s.lastTs).at(-1) ?? null;
+      const status = g.every((s) => s.status === "ended")
+        ? "ended"
+        : lastTs === null || now - Date.parse(lastTs) > this.idleAfterMs // no event ever: not live
+          ? "idle"
+          : "live";
+      const ix = pick((s) => s.index);
+      const cwd = pick((s) => s.cwd);
+      rows.push({
+        sink: p.sink,
+        sinks: g.map((s) => s.sink),
+        sessionId: p.sessionId,
+        status,
+        lastSeq: p.lastSeq,
+        lastSeqs: Object.fromEntries(g.map((s) => [s.sink, s.lastSeq])),
+        cwd,
+        startedAt: tsList((s) => s.startedAt)[0] ?? null,
+        lastTs,
+        agentKind: pick((s) => s.agentKind),
+        title: pick((s) => (s.titleIsPrompt ? null : s.title)) ?? pick((s) => s.title),
+        slug: pick((s) => s.slug),
+        gitBranch: pick((s) => s.gitBranch),
+        projectId: cwd === null ? null : projectRootOf(cwd),
+        counts: {
+          turns: ix?.turns.length ?? null,
+          steps: ix?.steps ?? null,
+          agents: ix?.agents.size ?? null,
+          events: p.lastSeq,
+        },
+      });
+    }
+    return rows;
+  }
+
+  /** GET /api/projects: sessions grouped by project root (S1). */
+  listProjects(): ProjectInfo[] {
+    const byId = new Map<string, ProjectInfo>();
+    for (const s of this.listSessions()) {
+      if (s.projectId === null) continue;
+      const p = byId.get(s.projectId) ?? { id: s.projectId, name: path.posix.basename(s.projectId) || s.projectId, root: s.projectId, sessionCount: 0, lastTs: null };
+      p.sessionCount++;
+      if (s.lastTs !== null && (p.lastTs === null || s.lastTs > p.lastTs)) p.lastTs = s.lastTs;
+      byId.set(p.id, p);
+    }
+    return [...byId.values()].sort((a, b) => (b.lastTs ?? "").localeCompare(a.lastTs ?? ""));
+  }
+
+  /** The session's transcript index, brought up to date with the files
+   *  (incremental: only bytes appended since the last build are read). */
+  async transcriptIndex(sink: Sink, sessionId: string): Promise<TranscriptIndex | undefined> {
+    const state = this.sessions.get(this.key(sink, sessionId));
+    if (!state) return undefined;
+    state.indexing ??= buildIndex(state.index ?? emptyIndex(), transcriptSources(sink, state.dir))
+      .then((ix) => {
+        const changed = state.index === null;
+        state.index = ix;
+        state.liveTurn ??= ix.turn;
+        // The index saw the whole transcript: its first prompt beats one
+        // noted from a later window.
+        if (state.titleIsPrompt) state.title = null;
+        if (ix.aiTitle !== null) this.setTitle(state, ix.aiTitle, false);
+        else if (ix.firstPrompt !== null) this.setTitle(state, ix.firstPrompt, true);
+        state.slug ??= ix.slug;
+        state.gitBranch ??= ix.gitBranch;
+        if (changed) this.emit("session-list-changed");
+        return ix;
+      })
+      .finally(() => {
+        state.indexing = undefined;
+      });
+    return state.indexing;
+  }
+
+  async turns(sink: Sink, sessionId: string): Promise<TurnInfo[] | undefined> {
+    return (await this.transcriptIndex(sink, sessionId))?.turns;
+  }
+
+  /** One facsimile page. undefined: unknown session; null: malformed cursor;
+   *  "stale": the cursor was issued against other source files (a raw/
+   *  snapshot appeared or changed, a file was replaced): restart at page 1. */
+  async facsimile(sink: Sink, sessionId: string, cursor: string | null, limit: number): Promise<FacsimilePage | null | "stale" | undefined> {
+    const state = this.sessions.get(this.key(sink, sessionId));
+    if (!state) return undefined;
+    const decoded = cursor === null ? undefined : decodeCursor(cursor);
+    if (decoded === null) return null;
+    const sources = transcriptSources(sink, state.dir);
+    const g = sourceGeneration(sources);
+    if (decoded !== undefined && (decoded.g !== g || pastEnd(sources, decoded))) return "stale";
+    // A page is a sequential read from the cursor; it never waits for the
+    // index, whose first build of a multi-GB session takes minutes over the
+    // bind mount (151 s for 3.7 GB, integration smoke 2026-12-21). The index
+    // is brought up to date in the background, and `total` stays null until
+    // an index of these same sources exists.
+    this.transcriptIndex(sink, sessionId).catch((err: unknown) => {
+      console.error(`[tracedeck] transcript index failed for ${sink} ${sessionId}:`, err);
+    });
+    const page = await readFacsimilePage(sources, decoded ?? { g, f: 0, o: 0, t: null, a: [] }, limit);
+    const ix = state.index;
+    const total = ix !== null && indexGeneration(ix) === g ? ix.total : null;
+    return { records: page.records, nextCursor: page.next === null ? null : encodeCursor(page.next), total };
+  }
+
+  private setTitle(state: SessionState, text: string, fromPrompt: boolean): void {
+    if (fromPrompt && state.title !== null) return;
+    const t = text.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX);
+    // Harness-injected prompts (<command-name>, <task-notification>,
+    // <cross-session-message> ...) open turns but make poor titles.
+    if (fromPrompt && t.startsWith("<")) return;
+    if (!t) return;
+    state.title = t;
+    state.titleIsPrompt = fromPrompt;
+  }
+
+  /** List metadata carried by a transcript line or a hook payload. */
+  private noteRaw(state: SessionState, e: DashEvent): void {
+    if (typeof e.raw !== "object" || e.raw === null) return;
+    const r = e.raw as Record<string, unknown>;
+    if (r.type === "ai-title" && typeof r.aiTitle === "string") this.setTitle(state, r.aiTitle, false);
+    else if (e.kind === "line" && isPrompt(r)) this.setTitle(state, promptText(r), true);
+    else if (e.kind === "hook" && e.event === "UserPromptSubmit" && typeof r.prompt === "string") this.setTitle(state, r.prompt, true);
+    if (state.slug === null && typeof r.slug === "string") state.slug = r.slug;
+    if (state.gitBranch === null && typeof r.gitBranch === "string") state.gitBranch = r.gitBranch;
   }
 
   /** Number of sessions currently holding a history window. Diagnostics and
@@ -243,12 +447,8 @@ export class SessionRegistry extends EventEmitter {
         control: new FileTailer(path.join(state.dir, "control.jsonl")),
       };
     } else {
-      state.tracecapTailers = {
-        events: new FileTailer(path.join(state.dir, "events.jsonl")),
-        stream: new FileTailer(path.join(state.dir, "eventstream.jsonl")),
-      };
+      state.tracecapTailers = { events: new FileTailer(path.join(state.dir, "events.jsonl")) };
     }
-    state.streamLineNo = 0;
   }
 
   /** Ensures a released (or boot-indexed, never-read) session holds its
@@ -268,7 +468,7 @@ export class SessionRegistry extends EventEmitter {
   /** Fills a session's history window from disk without holding the event
    *  loop. tracecap events.jsonl is read backward to its last MAX_EVENTS lines
    *  (the ring would keep only those anyway) and its tailer resumes at the
-   *  window's end; the rest (eventstream.jsonl, legacy files) drains one batch
+   *  window's end; legacy files drain one batch
    *  per event-loop turn. A cold open used to drain the whole file
    *  synchronously: ~40 ms per MB, 140 s for a 3.55 GB session, with every
    *  client and /healthz frozen (tolerance sweep 2026-12-11).
@@ -278,16 +478,12 @@ export class SessionRegistry extends EventEmitter {
    *  appended since are emitted (replayThrough). `emit` true: a live arrival,
    *  streamed to clients now. */
   private async load(state: SessionState, emit: boolean): Promise<void> {
-    state.replayThrough = emit ? null : { seq: state.lastSeq, streamBytes: state.streamBytes };
+    state.replayThrough = emit ? null : { seq: state.lastSeq };
     try {
       if (state.sink === "tracecap") {
         const eventsPath = path.join(state.dir, "events.jsonl");
         const window = await readTailLines(eventsPath, MAX_EVENTS);
-        state.tracecapTailers = {
-          events: new FileTailer(eventsPath, undefined, undefined, window.end, window.ino),
-          stream: new FileTailer(path.join(state.dir, "eventstream.jsonl")),
-        };
-        state.streamLineNo = 0;
+        state.tracecapTailers = { events: new FileTailer(eventsPath, undefined, undefined, window.end, window.ino) };
         let parsed = 0;
         for (const text of window.lines) {
           const rec = parseTracecapLine(text);
@@ -405,11 +601,16 @@ export class SessionRegistry extends EventEmitter {
       agentKind: null,
       history: [],
       seqIndex: new Map(),
-      streamLineNo: 0,
       hydrated: false,
       hydratedAt: ++this.hydrateClock,
       replayThrough: null,
-      streamBytes: 0,
+      title: null,
+      titleIsPrompt: false,
+      slug: null,
+      gitBranch: null,
+      index: null,
+      liveTurn: null,
+      agentTurns: [],
     };
     this.sessions.set(k, state);
     // A session discovered by the boot scan is cold by definition: nothing is
@@ -446,7 +647,7 @@ export class SessionRegistry extends EventEmitter {
    *  seq-ordered. Reads O(window) per file, never the whole file. */
   private indexMetadata(state: SessionState): void {
     const file = (name: string) => path.join(state.dir, name);
-    const sources: [string, (text: string) => DashEvent | null, boolean][] =
+    const sources: [string, (text: string) => DashEvent | null][] =
       state.sink === "legacy"
         ? (["events", "control"] as const).map((kind) => [
             file(`${kind}.jsonl`),
@@ -454,7 +655,6 @@ export class SessionRegistry extends EventEmitter {
               const env = parseLegacyLine(text, kind);
               return env ? legacyToDashEvent(env) : null;
             },
-            false,
           ])
         : [
             [
@@ -463,40 +663,25 @@ export class SessionRegistry extends EventEmitter {
                 const rec = parseTracecapLine(text);
                 return rec ? tracecapToDashEvent(rec) : null;
               },
-              false,
-            ],
-            [
-              file("eventstream.jsonl"),
-              (text) =>
-                tracecapStreamToDashEvent(text, state.sessionId, 0, file("eventstream.jsonl"), new Date().toISOString()),
-              true,
             ],
           ];
-    for (const [filePath, toDash, isStream] of sources) {
+    for (const [filePath, toDash] of sources) {
       for (const text of readEdgeLines(filePath, "head")) {
         const e = toDash(text);
         if (!e) continue;
         if (state.startedAt === null) state.startedAt = e.ts;
         if (state.cwd === null && e.cwd) state.cwd = e.cwd;
         if (state.agentKind === null) state.agentKind = agentKindOf(e.raw);
+        this.noteRaw(state, e);
       }
       for (const text of readEdgeLines(filePath, "tail")) {
         const e = toDash(text);
         if (!e) continue;
-        if (isStream) {
-          state.lastTs = e.ts;
-        } else if (e.seq >= state.lastSeq) {
+        this.noteRaw(state, e);
+        if (e.seq >= state.lastSeq) {
           state.lastSeq = e.seq;
           state.lastTs = e.ts;
         }
-      }
-    }
-    // Indexed lines count as announced, as lastSeq does for events.jsonl.
-    if (state.sink === "tracecap") {
-      try {
-        state.streamBytes = Math.max(state.streamBytes, statSync(file("eventstream.jsonl")).size);
-      } catch {
-        // no stream file yet
       }
     }
   }
@@ -547,9 +732,54 @@ export class SessionRegistry extends EventEmitter {
     // try/catch, so it is caught here: an unreadable file (EACCES while the
     // host writer holds it) costs this event, not the process
     // (INC-2026-12-008; crashed the bench on the real corpus, 2026-12-11).
+    // A transient failure (ENOMEM/EIO under host memory pressure,
+    // INC-2026-12-013) is retried with backoff: the tailer cursor did not
+    // move, so the retry delivers the same bytes even if the file stops changing.
+    const retryKey = `poll:${this.key(sink, sessionId)}`;
     this.hydrate(state)
-      .then(() => this.pollSession(state))
-      .catch((err: unknown) => console.error(`[tracedeck] poll failed for ${sink} ${sessionId}:`, err));
+      .then(() => {
+        this.pollSession(state);
+        this.retrySucceeded(retryKey);
+      })
+      .catch((err: unknown) => {
+        console.error(`[tracedeck] poll failed for ${sink} ${sessionId}:`, err);
+        if (isTransientFsError(err)) this.retryLater(retryKey, () => this.handleFileChanged(sink, sessionId, fileName));
+      });
+  }
+
+  /** Runs `fn` after a backoff that doubles with each consecutive failure of
+   *  `key`, from RETRY_MIN_MS to RETRY_MAX_MS. At most one timer per key. */
+  private retryLater(key: string, fn: () => void): void {
+    if (this.stopped) return;
+    const r = this.retries.get(key) ?? { delay: RETRY_MIN_MS / 2, timer: null };
+    if (r.timer) return;
+    r.delay = Math.min(r.delay * 2, RETRY_MAX_MS);
+    r.timer = setTimeout(() => {
+      r.timer = null;
+      if (!this.stopped) fn();
+    }, r.delay);
+    r.timer.unref();
+    this.retries.set(key, r);
+  }
+
+  /** Resets `key`'s backoff once a retried operation succeeds. */
+  private retrySucceeded(key: string): void {
+    const r = this.retries.get(key);
+    if (r && !r.timer) this.retries.delete(key);
+  }
+
+  /** Watcher `error` (a failed scandir: entries may have been missed): rescan
+   *  the sink root, backing off while the rescan itself keeps failing. */
+  private rescanWithBackoff(sink: Sink, root: string): void {
+    const key = `rescan:${sink}`;
+    this.retryLater(key, () => {
+      this.scanExisting(sink, root, true)
+        .then(() => this.retrySucceeded(key))
+        .catch((err: unknown) => {
+          console.error(`[tracedeck] rescan after watcher error failed for ${sink} ${root}:`, err);
+          this.rescanWithBackoff(sink, root);
+        });
+    });
   }
 
   /** Drains every tailer of a hydrated session now. Live appends are small;
@@ -567,7 +797,15 @@ export class SessionRegistry extends EventEmitter {
     if (state.sink === "legacy" && state.legacyTailers) {
       const { events, control } = state.legacyTailers;
       const ev = events.poll();
-      const ct = control.poll();
+      // events.poll() has already advanced its cursor: a control read failing
+      // now must not drop those lines. Emit them, then rethrow for the retry.
+      let ct: TailResult = { lines: [], rewritten: false, more: false };
+      let controlErr: unknown = null;
+      try {
+        ct = control.poll();
+      } catch (err) {
+        controlErr = err;
+      }
       const eventEnvs = ev.lines
         .map((l) => parseLegacyLine(l.text, "events"))
         .filter((x): x is LegacyEnvelope => x !== null);
@@ -578,50 +816,53 @@ export class SessionRegistry extends EventEmitter {
         const dashEvent = legacyToDashEvent(env);
         if (dashEvent) this.recordAndEmit(state, dashEvent);
       }
+      if (controlErr !== null) throw controlErr as Error;
       return ev.more || ct.more;
     }
     if (state.sink === "tracecap" && state.tracecapTailers) {
-      const { events, stream } = state.tracecapTailers;
-      const ev = events.poll();
+      const ev = state.tracecapTailers.events.poll();
       for (const line of ev.lines) {
         const rec = parseTracecapLine(line.text);
         if (!rec) continue;
         const dashEvent = tracecapToDashEvent(rec);
         if (dashEvent) this.recordAndEmit(state, dashEvent);
       }
-      if (ev.more) return true;
-      const st = stream.poll();
-      for (const line of st.lines) {
-        const lineNo = state.streamLineNo++;
-        const dashEvent = tracecapStreamToDashEvent(
-          line.text,
-          state.sessionId,
-          lineNo,
-          path.join(state.dir, "eventstream.jsonl"),
-          new Date().toISOString(),
-        );
-        if (dashEvent) this.recordAndEmit(state, dashEvent, line.byteOffset);
-      }
-      return st.more;
+      return ev.more;
     }
     return false;
   }
 
-  /** `streamByte`: the line's byte offset in eventstream.jsonl, for a stream
-   *  event (its seq is a line number, not an events.jsonl seq). */
-  private recordAndEmit(state: SessionState, dashEvent: DashEvent, streamByte?: number): void {
+  private recordAndEmit(state: SessionState, dashEvent: DashEvent): void {
     const r = state.replayThrough;
-    const announced =
-      r !== null && (streamByte === undefined ? dashEvent.seq <= r.seq : streamByte < r.streamBytes);
-    if (streamByte === undefined) state.lastSeq = Math.max(state.lastSeq, dashEvent.seq);
-    else state.streamBytes = Math.max(state.streamBytes, streamByte + 1);
+    const announced = r !== null && dashEvent.seq <= r.seq;
+    state.lastSeq = Math.max(state.lastSeq, dashEvent.seq);
     if (state.cwd === null && dashEvent.cwd) state.cwd = dashEvent.cwd;
     if (state.startedAt === null) state.startedAt = dashEvent.ts;
     state.lastTs = dashEvent.ts;
     if (state.agentKind === null) state.agentKind = agentKindOf(dashEvent.raw);
+    this.noteRaw(state, dashEvent);
     state.seqIndex.set(dashEvent.seq, dashEvent.raw);
     this.pushHistory(state, dashEvent);
-    if (!announced) this.emit("event", dashEvent);
+    const isLine = dashEvent.kind === "line" && typeof dashEvent.raw === "object" && dashEvent.raw !== null;
+    const raw = dashEvent.raw as Record<string, unknown>;
+    const agentId = dashEvent.agent.id;
+    // Replayed lines advance the turn too: a session loaded mid-turn must
+    // stamp its next live record with the prompt it already holds.
+    let turnId = state.liveTurn;
+    if (isLine) {
+      if (agentId === null) turnId = state.liveTurn = nextTurnId(raw, state.liveTurn);
+      else turnId = agentTurnId(state.agentTurns, agentId, raw, state.liveTurn);
+    }
+    if (announced) return;
+    this.emit("event", dashEvent);
+    // A transcript line, live: the facsimile view appends it (S3).
+    if (isLine) {
+      const append: FacsimileAppend = {
+        sinkSessionId: this.key(state.sink, state.sessionId),
+        records: [toFacsimile({ raw, agentId }, turnId)],
+      };
+      this.emit("facsimile", append);
+    }
   }
 
   /** Appends to the session's bounded ring (MAX_EVENTS) and prunes the

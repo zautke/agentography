@@ -40,7 +40,7 @@ export const DashEvent = z.object({
   sessionId: z.string(),
   seq: z.number().int().min(0),
   ts: z.string(),
-  kind: z.enum(["hook", "line", "marker", "stream"]),
+  kind: z.enum(["hook", "line", "marker"]),
   event: z.string().nullable(),
   toolName: z.string().nullable(),
   cwd: z.string().nullable(),
@@ -54,14 +54,80 @@ export type DashEvent = z.infer<typeof DashEvent>;
 
 export type Sink = "tracecap" | "legacy";
 
-/** session-list SSE payload / GET /api/sessions REST body, per sse-protocol.md §5-6. */
+/** session-list SSE payload / GET /api/sessions REST body, per sse-protocol.md §5-6.
+ *  ONE row per sessionId (S5): `sinks` lists every sink holding it, tracecap
+ *  first; `sink`/`lastSeq` are the primary (first) sink's, kept for existing
+ *  clients. seq is per sink, so a client pins each sink with `lastSeqs[sink]`
+ *  (SSE ids are `sink:sessionId:seq`). */
 export interface SessionInfo {
   sink: Sink;
+  sinks: Sink[];
   sessionId: string;
-  status: "live" | "ended";
+  /** live: written within TRACEDECK_IDLE_AFTER_MS; idle: older; ended: deleted. */
+  status: "live" | "idle" | "ended";
   lastSeq: number;
+  lastSeqs: Partial<Record<Sink, number>>;
   cwd: string | null;
   startedAt: string | null;
   lastTs: string | null;
   agentKind: string | null;
+  /** ai-title record, else the first user prompt; at most 120 chars. */
+  title: string | null;
+  slug: string | null;
+  gitBranch: string | null;
+  /** ProjectInfo.id of the session's first cwd. */
+  projectId: string | null;
+  /** events: events.jsonl records (primary sink). turns/steps/agents come from
+   *  the transcript index and are null until it has been built for the
+   *  session (first /turns or /facsimile read). */
+  counts: { turns: number | null; steps: number | null; agents: number | null; events: number };
+}
+
+/** GET /api/projects (S1). id: normalized git root, `.worktrees/*` folded in. */
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  root: string;
+  sessionCount: number;
+  lastTs: string | null;
+}
+
+/** GET /api/sessions/:id/turns (S2). One turn = one user prompt. */
+export interface TurnInfo {
+  turnId: string;
+  index: number;
+  /** First 500 chars. */
+  prompt: string;
+  startTs: string | null;
+  endTs: string | null;
+  stepCount: number;
+  traceId: string | null;
+}
+
+/** GET /api/sessions/:id/facsimile (S3) record; `raw` is the verbatim transcript line. */
+export interface FacsimileRecord {
+  uuid: string | null;
+  parentUuid: string | null;
+  logicalParentUuid?: string;
+  turnId: string | null;
+  ts: string | null;
+  role: "user" | "assistant" | "system" | "meta";
+  isSidechain: boolean;
+  agentId: string | null;
+  type: string;
+  raw: Record<string, unknown>;
+}
+
+export interface FacsimilePage {
+  records: FacsimileRecord[];
+  nextCursor: string | null;
+  /** Records in the session's transcript; null until the background index of
+   *  the current source files completes. Pages never wait for it. */
+  total: number | null;
+}
+
+/** SSE `facsimile` event data: new transcript lines of a watched session. */
+export interface FacsimileAppend {
+  sinkSessionId: string;
+  records: FacsimileRecord[];
 }

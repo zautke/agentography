@@ -60,6 +60,8 @@ subprojects (tracecap, tracedeck) and improve them substantially. The legacy pip
     facsimile lens, Inspector, keyboard map.
   - Consolidation C1–C5: root pnpm workspace + shared schema, delete dead planes, port shell
     scripts to Python, one kb hub, Grafana port > 10000.
-- Hierarchy (D1 pending): Project → Session (`session.id`, facsimile unit) → Turn (promptId /
+- 2026-12-21: D1–D5 answered by the owner (all approved; D1 adds workstream M1, the canonical
+  OTel GenAI semantic map in `packages/schema`). Execution is parallel per D2.
+- Hierarchy (D1 approved; Session displays as "Conversation"): Project → Session (`session.id`, facsimile unit) → Turn (promptId /
   OTel trace) → Step (transcript uuid). The facsimile is built from the native transcript,
   not from OTel; Claude captures carry no trace_id.

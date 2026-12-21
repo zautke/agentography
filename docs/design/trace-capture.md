@@ -17,12 +17,11 @@ Python; no install step; safe in ephemeral containers.
 > sidechains exist **only** in those files — no hook/event/OTel signal carries them —
 > which is why the in-container file plane is the system of record.
 
-## Three capture planes
+## Capture planes (Plane 2, the Session Event Stream subscriber, was deleted in the 2026-12 consolidation)
 
 | Plane | Mechanism | Carries verbatim thinking + sidechains? |
 |---|---|---|
 | **1. In-container files** (default, always on) | hooks → pull-tail transcript+sidechains → SessionEnd sweep | **Yes — only plane that does** |
-| **2. Session Event Stream** (`tracecap/eventstream.py`) | external SSE subscriber to `/v1/sessions/{id}/events/stream` | No (backend `session.*`/`agent.*`/`span.*`) |
 | **3. OTel push** (env toggle) | `CLAUDE_CODE_ENABLE_TELEMETRY=1` → your OTLP collector | No (verbatim prompts/responses/tool-IO/costs) |
 
 ## Layout
@@ -32,8 +31,7 @@ tracecap/
   trace_entry.py            # single hook entrypoint (all events); never blocks; exit 0
   tracecap/
     config.py  schema.py  writer.py  discover.py  tailer.py  poacher.py
-    eventstream.py          # Plane 2 standalone subscriber
-    tests/run_tests.sh
+    tests/                  # run all suites: uv run tracecap/run_tests.py
 settings/global/claude-settings.json   # Plane 1 hooks block (symlinked to ~/.claude/settings.json)
 ```
 
@@ -41,7 +39,6 @@ settings/global/claude-settings.json   # Plane 1 hooks block (symlinked to ~/.cl
 
 ```
 events.jsonl       # live normalized stream: hook events + tailed transcript/sidechain lines
-eventstream.jsonl  # Plane 2 (if run)
 raw/               # SessionEnd verbatim copies: transcript, subagents/+meta, tool-results,
                    #   plans, sessions, session-env, shell-snapshots, backups, ccr-tip, CLAUDE.md,
                    #   precompact/ snapshots
@@ -62,7 +59,7 @@ harness itself writes, lifted by the tailer (`source:"tail"`). The pipeline is i
 for every Plane-1 point: the harness runs `trace_entry.py` with the payload on **stdin** →
 `schema.py` builds an envelope → `writer.Sink.append` writes it under an exclusive `flock`
 → it lands in `$TRACE_DIR/<session-id>/events.jsonl`. "Sent" today means *appended to that
-local sink*; external shipping is Plane 2 / future.
+local sink*; external shipping is future work.
 
 ### A. Hook lifecycle events (`source:"hook"` → `events.jsonl`)
 
@@ -118,10 +115,6 @@ hook/transcript flush race (#15813) — a line missed on hook *N* ships on hook 
 
 ### E. External planes
 
-- **Plane 2 — Session Event Stream** (`eventstream.py`, a separate process, not in the hook
-  path): subscribes to `GET /v1/sessions/{id}/events/stream`, seeds dedup from the history
-  endpoint, live-tails, and writes each upstream event to `eventstream.jsonl`. The only
-  trace point that reads from an external service rather than local files.
 - **Plane 3 — OTel** (toggle, no code of ours): when `CLAUDE_CODE_ENABLE_TELEMETRY=1`, the
   harness pushes verbatim prompts/responses/tool-IO/costs to your OTLP collector. Does
   **not** write to our sink.
@@ -161,19 +154,6 @@ that all nine events fire. If a remote build ignores `~/.claude/settings.json`, 
 > lives outside the repo, and `traces/` is git-ignored. Treat it as sensitive; a future
 > shipper must target a private bucket.
 
-## Plane 2 — Session Event Stream subscriber
-
-Run anywhere with credentials (mirrors `.ccr-tip.json` cursor semantics: seed history,
-then live-tail, dedup by event `id`):
-
-```bash
-export ANTHROPIC_API_KEY=sk-...
-export TRACE_SESSION_ID=<session-id>          # or CLAUDE_CODE_SESSION_ID
-python3 tracecap/tracecap/eventstream.py    # → $TRACE_DIR/<id>/eventstream.jsonl
-```
-
-No-ops cleanly if the key or session id is absent. Requires a Managed-Agents session.
-
 ## Plane 3 — OTel push (opt-in)
 
 Off by default (enabling it turns on telemetry globally). To push verbatim prompts/
@@ -205,7 +185,7 @@ OTel-on-the-web has had flush gaps; verify events actually arrive in your remote
 ## Test
 
 ```bash
-tracecap/tracecap/tests/run_tests.sh
+uv run tracecap/run_tests.py
 ```
 
 Covers verbatim envelope, partial-line tailing + resume, sub-agent discovery, 20-way

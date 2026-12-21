@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { Hono } from "hono";
 import type { SessionRegistry } from "./sessions.js";
+import { joinTraceIds } from "./tempo.js";
 import type { Sink } from "./types.js";
 
 /** :id alone doesn't disambiguate a dual-run session_id collision across
@@ -21,6 +22,10 @@ function resolveSink(requested: string | undefined, registry: SessionRegistry, s
   return undefined;
 }
 
+/** Facsimile page size when `limit` is absent, and the most one page may ask for. */
+const FACSIMILE_PAGE = 200;
+const FACSIMILE_PAGE_MAX = 2000;
+
 /** Path-traversal guard, binding per sse-protocol.md §6: resolve requested
  *  path against the artifacts root, then reject unless the resolved absolute
  *  path still starts with root + separator. Never string-match on `..` alone —
@@ -33,9 +38,41 @@ function safeResolveArtifact(root: string, requested: string): string | null {
   return null;
 }
 
-export function registerRestRoutes(app: Hono, registry: SessionRegistry): void {
+/** `tempoUrl`: Tempo's HTTP API base (TRACEDECK_TEMPO_URL); null leaves turn traceIds null. */
+export function registerRestRoutes(app: Hono, registry: SessionRegistry, opts: { tempoUrl: string | null } = { tempoUrl: null }): void {
   app.get("/api/sessions", (c) => {
     return c.json({ sessions: registry.listSessions() });
+  });
+
+  app.get("/api/projects", (c) => {
+    return c.json({ projects: registry.listProjects() });
+  });
+
+  app.get("/api/sessions/:id/turns", async (c) => {
+    const sessionId = c.req.param("id");
+    const sink = resolveSink(c.req.query("sink"), registry, sessionId);
+    if (!sink) return c.json({ error: "unknown session" }, 404);
+    const turns = (await registry.turns(sink, sessionId)) ?? [];
+    return c.json({ turns: opts.tempoUrl === null ? turns : await joinTraceIds(opts.tempoUrl, sessionId, turns) });
+  });
+
+  app.get("/api/sessions/:id/facsimile", async (c) => {
+    const sessionId = c.req.param("id");
+    const limitParam = c.req.query("limit");
+    const limit = limitParam === undefined ? FACSIMILE_PAGE : Number(limitParam);
+    if (!Number.isInteger(limit) || limit < 1 || limit > FACSIMILE_PAGE_MAX) {
+      return c.json({ error: `limit must be an integer 1..${FACSIMILE_PAGE_MAX}` }, 400);
+    }
+    const sink = resolveSink(c.req.query("sink"), registry, sessionId);
+    if (!sink) return c.json({ error: "unknown session" }, 404);
+    const cursor = c.req.query("cursor");
+    const page = await registry.facsimile(sink, sessionId, cursor === undefined || cursor === "" ? null : cursor, limit);
+    if (page === undefined) return c.json({ error: "unknown session" }, 404);
+    if (page === null) return c.json({ error: "bad cursor" }, 400);
+    // The session's transcript files changed since the cursor was issued:
+    // the client restarts from the first page (no cursor).
+    if (page === "stale") return c.json({ error: "stale cursor" }, 409);
+    return c.json(page);
   });
 
   app.get("/api/sessions/:id/manifest", (c) => {

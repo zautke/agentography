@@ -11,6 +11,9 @@ export interface SinkWatcherHandlers {
   onSessionRemoved: (sessionId: string) => void;
   onFileChanged: (sessionId: string, fileName: string) => void;
   onReady?: () => void;
+  /** The watcher reported an error (ENOMEM/EIO on a scandir over the bind
+   *  mount). It keeps polling; the owner uses this to rescan what it missed. */
+  onError?: (err: unknown) => void;
 }
 
 /** Splits a path relative to `root` into [sessionId, fileName?] iff it is
@@ -70,6 +73,17 @@ export function watchSinkRoot(_sink: Sink, root: string, handlers: SinkWatcherHa
     if (split && split[1] !== undefined) handlers.onFileChanged(split[0], split[1]);
   });
   watcher.on("ready", () => handlers.onReady?.());
+  // An EventEmitter 'error' with no listener throws: chokidar emitted one for a
+  // `scandir` that failed with ENOMEM under host memory pressure and killed the
+  // process 10 times on 2026-12-20 (INC-2026-12-013 (j)). Log it and keep going.
+  watcher.on("error", (err: unknown) => {
+    console.error(`[tracedeck] watcher error on ${root}:`, err);
+    try {
+      handlers.onError?.(err);
+    } catch (handlerErr) {
+      console.error(`[tracedeck] watcher error handler failed for ${root}:`, handlerErr);
+    }
+  });
 
   return watcher;
 }

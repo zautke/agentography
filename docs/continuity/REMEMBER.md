@@ -50,3 +50,12 @@ rewritten away.
   deprecated. Never cite or edit a note with a `⛔ DEPRECATED` banner.
 - Every run is recorded in the kb run ledger. The owner calls this mandatory, because it has
   been skipped before.
+
+## 2026-12-21 (0.8.3)
+- The watcher's stat polling keeps libuv's 4 file threads saturated in the app container. Anything
+  that uses async fs there stalls (static files took 55 s). Read synchronously in bounded slices, or
+  from memory (`webRoot.ts`).
+- Check a deploy in a real browser, not only with curl: the first 0.8.3 deploy served a valid
+  `/api/sessions` that the client's zod schema rejected, so the UI was empty.
+- `tracedeck/.env` needs `TRACEDECK_IDLE_AFTER_MS`; the server does not start without it.
+- Grafana is on 14552 (was 4350).

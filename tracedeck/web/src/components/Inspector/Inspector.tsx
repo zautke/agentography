@@ -7,6 +7,7 @@ import { readObject, toolInputOf } from "../../lib/raw";
 import { artifactUrl, formatBytes, previewKindOf, type ArtifactEntry } from "../../lib/artifacts";
 import { useSessionArtifacts } from "../../lib/useSessionArtifacts";
 import { Badge } from "../shared/Badge";
+import { formatClock, formatDuration } from "../../lib/time";
 
 type Tab = "payload" | "raw" | "artifacts" | "subagent";
 
@@ -16,9 +17,13 @@ type Tab = "payload" | "raw" | "artifacts" | "subagent";
 export function Inspector({
   sessionKey,
   onOpenTask,
+  tab: urlTab,
+  onTab,
 }: {
   sessionKey: SessionKey;
   onOpenTask: (toolUseId: string) => void;
+  tab?: string | null;
+  onTab?: (tab: string) => void;
 }) {
   const selected = useSessionState(sessionKey, (s) => s.selected);
   const events = useSessionState(sessionKey, (s) => s.events);
@@ -41,16 +46,18 @@ export function Inspector({
 
   const availableTabs: Tab[] = useMemo(() => {
     const tabs: Tab[] = pair ? ["payload", "raw"] : event ? ["raw"] : [];
-    if (tabs.length === 0) return tabs;
+    // Artifacts are session-level: reachable without selecting a row.
     if (hasArtifacts) tabs.push("artifacts");
     if (pair?.toolName === "Task") tabs.push("subagent");
     return tabs;
   }, [pair, event, hasArtifacts]);
 
-  const [requestedTab, setRequestedTab] = useState<Tab>("payload");
+  const [localTab, setLocalTab] = useState<Tab>("payload");
+  const requestedTab = (urlTab as Tab | null | undefined) ?? localTab;
+  const setRequestedTab = (t: Tab) => (onTab ? onTab(t) : setLocalTab(t));
   const tab: Tab | null = availableTabs.includes(requestedTab) ? requestedTab : (availableTabs[0] ?? null);
 
-  if (!selected || (!pair && !event)) {
+  if (availableTabs.length === 0) {
     return (
       <div className="flex h-full items-center justify-center p-4 text-center text-[13px] text-[var(--color-text-tertiary)]">
         Select a row to inspect it.
@@ -76,6 +83,14 @@ export function Inspector({
           </button>
         ))}
       </div>
+      {pair && (
+        <div className="flex shrink-0 gap-3 border-b border-[var(--color-border-secondary)] px-3 py-1.5 font-mono text-[11px] text-[var(--color-text-tertiary)]">
+          <span>{pair.toolName ?? "tool"}</span>
+          <span>{pair.status}</span>
+          {pair.durationMs !== null && <span>{formatDuration(pair.durationMs)}</span>}
+          <span className="ml-auto">{formatClock(pair.pre.ts)}</span>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-auto p-3">
         {tab === "payload" && pair && <PayloadTab toolInput={toolInputOf(pair.pre.raw)} toolResponse={readObject(pair.post?.raw)?.tool_response ?? null} />}
         {tab === "raw" && <RawTab raw={pair ? { pre: pair.pre.raw, post: pair.post?.raw ?? null } : event?.raw} />}
@@ -96,7 +111,7 @@ export function Inspector({
   );
 }
 
-function PayloadTab({ toolInput, toolResponse }: { toolInput: Record<string, unknown> | null; toolResponse: unknown }) {
+export function PayloadTab({ toolInput, toolResponse }: { toolInput: Record<string, unknown> | null; toolResponse: unknown }) {
   return (
     <div className="flex flex-col gap-4">
       <section>
@@ -119,7 +134,7 @@ function PayloadTab({ toolInput, toolResponse }: { toolInput: Record<string, unk
   );
 }
 
-function RawTab({ raw }: { raw: unknown }) {
+export function RawTab({ raw }: { raw: unknown }) {
   const text = useMemo(() => JSON.stringify(raw, null, 2) ?? "null", [raw]);
   return (
     <div className="relative">
@@ -144,7 +159,7 @@ const PREVIEW_TEXT_LIMIT = 20_000;
  *  (filename + size); clicking one fetches and previews it (image inline,
  *  text inline, else a download link) via the existing
  *  GET /api/sessions/:id/artifacts/* endpoint. */
-function ArtifactsTab({ sessionKey, artifacts }: { sessionKey: SessionKey; artifacts: ArtifactEntry[] }) {
+export function ArtifactsTab({ sessionKey, artifacts }: { sessionKey: SessionKey; artifacts: ArtifactEntry[] }) {
   const { sink, sessionId } = parseSessionKey(sessionKey);
   const [openPath, setOpenPath] = useState<string | null>(null);
   const selectedEntry = artifacts.find((a) => a.relPath === openPath) ?? null;

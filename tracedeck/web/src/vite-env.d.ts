@@ -5,6 +5,7 @@
 // see docs/blackboard/tracedeck/phase-2/env-ssot.md.
 interface ImportMetaEnv {
   readonly VITE_GRAFANA_PORT: string;
+  readonly VITE_GRAFANA_URL: string;
   readonly VITE_GRAFANA_DASH_METRICS_UID: string;
   readonly VITE_GRAFANA_DASH_TRACES_UID: string;
   readonly VITE_USE_MOCK?: string;

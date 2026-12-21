@@ -41,7 +41,7 @@ export const DashEvent = z.object({
   sessionId: z.string(),
   seq: z.number().int(),
   ts: z.string(),
-  kind: z.enum(["hook", "line", "marker", "stream"]),
+  kind: z.enum(["hook", "line", "marker"]), // stream plane deleted (consolidation)
   event: z.string().nullable(),
   toolName: z.string().nullable(),
   cwd: z.string().nullable(),
@@ -53,18 +53,32 @@ export const DashEvent = z.object({
 });
 export type DashEvent = z.infer<typeof DashEvent>;
 
-/** `session-list` SSE payload, sse-protocol.md §5. */
-export const SessionSummary = z.object({
-  sink: z.enum(["tracecap", "legacy"]),
-  sessionId: z.string(),
-  status: z.enum(["live", "ended"]),
-  lastSeq: z.number().int(),
-  cwd: z.string().nullable(),
-  startedAt: z.string().nullable(),
-  // nullish+default: tolerate an older server during the deploy window
-  lastTs: z.string().nullish().default(null),
-  agentKind: z.string().nullish().default(null),
-});
+const Sink = z.enum(["tracecap", "legacy"]);
+
+/** `session-list` SSE payload, sse-protocol.md §5, plus the consolidation
+ *  fields (one row per sessionId, D3): `sinks` lists every sink that holds
+ *  the session; `sink` stays the primary one the per-session routes use. */
+export const SessionSummary = z
+  .object({
+    sink: Sink.optional(),
+    sessionId: z.string(),
+    status: z.enum(["live", "idle", "ended"]),
+    lastSeq: z.number().int(),
+    cwd: z.string().nullable(),
+    startedAt: z.string().nullable(),
+    // nullish+default: tolerate an older server during the deploy window
+    lastTs: z.string().nullish().default(null),
+    agentKind: z.string().nullish().default(null),
+    title: z.string().nullish(),
+    slug: z.string().nullish(),
+    gitBranch: z.string().nullish(),
+    projectId: z.string().nullish(),
+    sinks: z.array(Sink).optional(),
+    counts: z
+      .object({ turns: z.number().nullable(), steps: z.number().nullable(), agents: z.number().nullable(), events: z.number() })
+      .nullish(),
+  })
+  .transform((s) => ({ ...s, sink: s.sink ?? s.sinks?.[0] ?? "tracecap" }));
 export type SessionSummary = z.infer<typeof SessionSummary>;
 
 export const SessionListPayload = z.object({
