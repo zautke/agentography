@@ -40,6 +40,19 @@ export interface BuildOptions {
   nestSidechains: boolean;
 }
 
+/** A MultiEdit call's edits, or null when any entry is not a pair of strings
+ *  (the caller then shows the raw input). */
+export function multiEdits(value: unknown): { old_string: string; new_string: string }[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: { old_string: string; new_string: string }[] = [];
+  for (const entry of value) {
+    const e = readObject(entry);
+    if (typeof e?.old_string !== "string" || typeof e.new_string !== "string") return null;
+    out.push({ old_string: e.old_string, new_string: e.new_string });
+  }
+  return out;
+}
+
 const META_TYPES = new Set(["attachment", "file-history-snapshot", "summary", "progress", "queue-operation", "custom-title"]);
 
 function contentOf(raw: Record<string, unknown>): unknown {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coerceRecord, type FacsimileRecord } from "./api";
-import { buildBlocks, nestedBlocks, resolveBlock, topKeyOf, turnStarts } from "./facsimile";
+import { buildBlocks, multiEdits, nestedBlocks, resolveBlock, topKeyOf, turnStarts } from "./facsimile";
 
 const rec = (uuid: string, raw: Record<string, unknown>, extra: Partial<FacsimileRecord> = {}): FacsimileRecord => ({
   uuid,
@@ -153,5 +153,14 @@ describe("nested (sidechain) step selection (Codex P2, BlockView)", () => {
     expect(resolveBlock(blocks, "sc-ag1/a-nope-0", false)).toBeNull();
     expect(resolveBlock(blocks, "sc-nope/a-s1-0", false)).toBeNull();
     expect(resolveBlock(blocks, null, false)).toBeNull();
+  });
+});
+describe("multiEdits (Codex P2, PR #14)", () => {
+  it("returns well-formed edits", () => {
+    expect(multiEdits([{ old_string: "a", new_string: "b", replace_all: true }])).toEqual([{ old_string: "a", new_string: "b" }]);
+  });
+
+  it("NEGATIVE: a malformed list yields null (raw fallback) and never throws", () => {
+    for (const bad of [[null], [{ old_string: "a" }], ["x"], undefined, {}]) expect(multiEdits(bad)).toBeNull();
   });
 });

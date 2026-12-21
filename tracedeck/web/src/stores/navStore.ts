@@ -59,6 +59,29 @@ export async function loadTurns(key: SessionKey): Promise<void> {
   }
 }
 
+export const TURNS_REFRESH_MS = 3000;
+/** Conversations with a turn refresh queued or running; true = more arrived since. */
+const turnsRefresh = new Map<SessionKey, boolean>();
+
+/** Re-reads a growing conversation's turns, at most one request per
+ *  TURNS_REFRESH_MS and never two at once, with a trailing read so the last
+ *  records count. */
+function refreshTurns(key: SessionKey): void {
+  if (turnsRefresh.has(key)) {
+    turnsRefresh.set(key, true);
+    return;
+  }
+  turnsRefresh.set(key, false);
+  setTimeout(() => {
+    turnsRefresh.set(key, false);
+    void loadTurns(key).then(() => {
+      const more = turnsRefresh.get(key) === true;
+      turnsRefresh.delete(key);
+      if (more) refreshTurns(key);
+    });
+  }, TURNS_REFRESH_MS);
+}
+
 /** Appends records, skipping uuids already held (live SSE appends and the
  *  paged backlog can overlap). */
 export function appendRecords(key: SessionKey, incoming: FacsimileRecord[]): void {
@@ -77,6 +100,7 @@ const PAGE_LIMIT = 500;
 const pendingLive = new Map<SessionKey, FacsimileRecord[]>();
 
 export function appendLive(key: SessionKey, records: FacsimileRecord[]): void {
+  refreshTurns(key);
   if (faxOf(key).done) appendRecords(key, records);
   else pendingLive.set(key, [...(pendingLive.get(key) ?? []), ...records]);
 }

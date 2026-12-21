@@ -30,6 +30,7 @@
   - 129 · [48954ca](https://github.com/zautke/agentography/commit/48954cab092dc27226a5bfe02140f57f9f29165f) fix(web): vite config requires its .env keys and proxies by name
   - 130 · [e577594](https://github.com/zautke/agentography/commit/e577594f78d56e4fbbb409bef1446e3c54db4c04) fix(web): meet the server's facsimile contract and index read time
   - 131 · [ad688f0](https://github.com/zautke/agentography/commit/ad688f067f6e2dba41b723f32c9230b3b86c01af) fix(web): retryable facsimile load and session-level nested step selection
+  - 132 · [4402f94](https://github.com/zautke/agentography/commit/4402f94920206c8823df5d342acdb3fa1c62bd60) fix(web): restart transcript paging on a stale facsimile cursor (409)
 
 ## [0.8.2] - 2026-12-20
 

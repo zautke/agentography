@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { appendLive, ensureFacsimile, faxOf } from "./navStore";
+import { TURNS_REFRESH_MS, appendLive, ensureFacsimile, faxOf, navStore } from "./navStore";
 
 const rec = (uuid: string) => ({ uuid, type: "assistant", turnId: "t1", raw: { type: "assistant", message: { content: [] } } });
 
@@ -79,5 +79,35 @@ describe("stale cursor (HTTP 409) restarts paging", () => {
     expect(faxOf(key).error).toMatch(/500/);
     expect(faxOf(key).records.map((r) => r.uuid)).toEqual(["a"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+describe("live turn index (Codex P2, PR #14)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("re-reads the turns after live records arrive: one request per burst, none while quiet", async () => {
+    vi.useFakeTimers();
+    const key = "tracecap:turns-1";
+    const turn = (i: number) => ({ turnId: `t${i}`, index: i, stepCount: 1 });
+    let count = 1;
+    const fetchMock = vi.fn((url: string) => Promise.resolve(json({ turns: Array.from({ length: url.includes("/turns") ? count : 0 }, (_, i) => turn(i)) })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    count = 2;
+    for (let i = 0; i < 5; i++) appendLive(key, [rec(`r${i}`)]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(TURNS_REFRESH_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(navStore.getState().turns.get(key)).toHaveLength(2);
+
+    // Nothing new: no polling.
+    await vi.advanceTimersByTimeAsync(TURNS_REFRESH_MS * 3);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    count = 3;
+    appendLive(key, [rec("r9")]);
+    await vi.advanceTimersByTimeAsync(TURNS_REFRESH_MS);
+    expect(navStore.getState().turns.get(key)).toHaveLength(3);
   });
 });

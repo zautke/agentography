@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { structuredPatch } from "diff";
 import type { Block, ToolResultView } from "../../lib/facsimile";
-import { nestedBlocks } from "../../lib/facsimile";
+import { multiEdits, nestedBlocks } from "../../lib/facsimile";
 import { readString } from "../../lib/raw";
 import { formatClock, formatDuration } from "../../lib/time";
 import { Badge } from "../shared/Badge";
@@ -107,13 +107,15 @@ function ToolInput({ name, input }: { name: string | null; input: Record<string,
   if (name === "Edit" && typeof input.old_string === "string" && typeof input.new_string === "string") {
     return <DiffView file={file} before={input.old_string} after={input.new_string} />;
   }
-  if (name === "MultiEdit" && Array.isArray(input.edits)) {
+  // A malformed edit list falls through to raw JSON: nothing is hidden, and
+  // nothing throws during render.
+  const edits = name === "MultiEdit" ? multiEdits(input.edits) : null;
+  if (edits) {
     return (
       <div className="flex flex-col gap-1">
-        {input.edits.map((ed, i) => {
-          const e = ed as { old_string?: unknown; new_string?: unknown };
-          return <DiffView key={i} file={file} before={typeof e.old_string === "string" ? e.old_string : ""} after={typeof e.new_string === "string" ? e.new_string : ""} />;
-        })}
+        {edits.map((e, i) => (
+          <DiffView key={i} file={file} before={e.old_string} after={e.new_string} />
+        ))}
       </div>
     );
   }
