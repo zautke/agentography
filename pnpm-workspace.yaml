@@ -1,6 +1,7 @@
 packages:
-  - server
-  - web
+  - tracedeck/server
+  - tracedeck/web
+  - packages/*
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:

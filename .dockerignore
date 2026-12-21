@@ -1,0 +1,12 @@
+# Build context is the repo root (tracedeck/compose.yml: context "..").
+.git
+.worktrees
+.env
+**/.env
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+docs
+tracecap
+CHANGELOG.md
