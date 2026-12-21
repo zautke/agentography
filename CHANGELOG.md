@@ -12,6 +12,7 @@
   - 128 · [b3c3c1c](https://github.com/zautke/agentography/commit/b3c3c1c47883783d7af6fdbdc33fd737f9202406) Merge pull request #11 from zautke/feat/tracedeck-consolidation-ui-overhaul--m1
   - 158 · [006de1a](https://github.com/zautke/agentography/commit/006de1ad838d42de4c466e46ff72334470711d9b) Merge pull request #14 from zautke/feat/tracedeck-consolidation-ui-overhaul--web
   - 159 · [c6349f9](https://github.com/zautke/agentography/commit/c6349f9d37e42ddfac1d953ccb5c7ba8be1363cc) fix(web): accept unindexed sessions; no false disconnected on cold load
+  - 160 · [7a8b755](https://github.com/zautke/agentography/commit/7a8b755f2b26b8e4c6f9a3725f0e202bac8c35a7) fix(tracedeck): idle for eventless sessions, server agent counts, keys after a tree click
 
 ### Added
 

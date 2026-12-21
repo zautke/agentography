@@ -48,6 +48,8 @@ export function Transcript({
 
   // "N new" counts turns that arrived while paused.
   const turnsAtPause = useRef(0);
+  // Older turns still paging in are not new.
+  if (!fax?.done) turnsAtPause.current = turnIds.length;
   const newTurns = follow ? 0 : Math.max(0, turnIds.length - turnsAtPause.current);
 
   const parentRef = useRef<HTMLDivElement>(null);
