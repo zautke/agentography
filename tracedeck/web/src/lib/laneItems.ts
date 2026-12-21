@@ -69,5 +69,18 @@ export function buildLaneItems(events: DashEvent[]): LaneItem[] {
     }
   }
 
+  return uniqueKeys(items);
+}
+
+/** The lane's virtualizer caches row heights by key, so two rows sharing one
+ *  (a seq collision between sinks, plan item S5) would overlap. A repeated
+ *  key gets a `#n` suffix in order of appearance. */
+function uniqueKeys(items: LaneItem[]): LaneItem[] {
+  const seen = new Map<string, number>();
+  for (const item of items) {
+    const n = seen.get(item.key) ?? 0;
+    seen.set(item.key, n + 1);
+    if (n > 0) item.key = `${item.key}#${n}`;
+  }
   return items;
 }
