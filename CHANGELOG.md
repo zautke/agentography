@@ -28,6 +28,7 @@
   - 120 · [0ba1ab6](https://github.com/zautke/agentography/commit/0ba1ab672c86311f173eeca5698ccbf7947e21a8) feat(server): join Tempo trace ids onto turns when TRACEDECK_TEMPO_URL is set (S6)
   - 121 · [4776d9c](https://github.com/zautke/agentography/commit/4776d9ccd1f5f84d0420deffc3cc318cff24aa17) fix(server): never title a session from a harness-injected <...> prompt (S4)
   - 129 · [3273408](https://github.com/zautke/agentography/commit/3273408737bec15abce930e61c935ce5d1cc512e) Merge branch 'feat/tracedeck-consolidation-ui-overhaul' into feat/tracedeck-consolidation-ui-overhaul--server
+  - 130 · [7f9f74b](https://github.com/zautke/agentography/commit/7f9f74b351bf7e5a572740de74d9471272571735) chore(config): TRACEDECK_IDLE_AFTER_MS and TRACEDECK_TEMPO_URL in .env.example and compose
 
 ## [0.8.2] - 2026-12-20
 

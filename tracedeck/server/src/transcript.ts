@@ -4,7 +4,7 @@
 // tailed into events.jsonl (source "tail"), or legacy's rec "line" records.
 // Every read is bounded and yielding: one SLICE_BYTES chunk per event-loop
 // turn, synchronous reads (see tailer.ts readTailLines for why not async fs).
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseJsonLine } from "./adapter.js";
 import { MAX_LINE_BYTES } from "./tailer.js";
@@ -201,6 +201,8 @@ export async function scanLines(
  *  build resumes every source where the last one stopped. */
 export interface TranscriptIndex {
   offsets: number[];
+  /** Identity (path + inode) of the source each offset belongs to. */
+  sourceIds: string[];
   turn: string | null;
   turns: TurnInfo[];
   total: number;
@@ -213,7 +215,7 @@ export interface TranscriptIndex {
 }
 
 export function emptyIndex(): TranscriptIndex {
-  return { offsets: [], turn: null, turns: [], total: 0, steps: 0, agents: new Set(), aiTitle: null, firstPrompt: null, slug: null, gitBranch: null };
+  return { offsets: [], sourceIds: [], turn: null, turns: [], total: 0, steps: 0, agents: new Set(), aiTitle: null, firstPrompt: null, slug: null, gitBranch: null };
 }
 
 /** Folds one transcript line into the index. */
@@ -235,14 +237,40 @@ export function indexLine(ix: TranscriptIndex, line: TranscriptLine, main: boole
     }
   }
   const cur = ix.turns.at(-1);
-  if (main && cur && ix.turn === cur.turnId) {
+  // Root lines only: subagent envelopes in events.jsonl must not inflate the
+  // parent turn (raw/subagents/* files are not `main` either).
+  if (main && line.agentId === null && cur && ix.turn === cur.turnId) {
     if (ts !== null) cur.endTs = ts;
     if (r.type === "assistant") cur.stepCount++;
   }
   if (r.type === "assistant") ix.steps++;
 }
 
-export async function buildIndex(ix: TranscriptIndex, sources: TranscriptSource[]): Promise<TranscriptIndex> {
+function sourceId(file: string): string {
+  try {
+    return `${file}#${statSync(file).ino}`;
+  } catch {
+    return `${file}#missing`;
+  }
+}
+
+/** Brings `ix` up to date with `sources`. Offsets are only valid against the
+ *  file they were read from: when the source set changes (events.jsonl
+ *  replaced by a raw/transcript.jsonl copy at SessionEnd, a file replaced or
+ *  truncated, a subagent file sorted in ahead of known ones), the index is
+ *  rebuilt from scratch rather than resumed. Returns the index to keep. */
+export async function buildIndex(prev: TranscriptIndex, sources: TranscriptSource[]): Promise<TranscriptIndex> {
+  const ids = sources.map((s) => sourceId(s.path));
+  const resumable = prev.sourceIds.every((id, i) => {
+    if (ids[i] !== id) return false;
+    try {
+      return statSync((sources[i] as TranscriptSource).path).size >= (prev.offsets[i] ?? 0);
+    } catch {
+      return (prev.offsets[i] ?? 0) === 0;
+    }
+  });
+  const ix = resumable ? prev : emptyIndex();
+  ix.sourceIds = ids;
   for (let i = 0; i < sources.length; i++) {
     const src = sources[i] as TranscriptSource;
     ix.offsets[i] = await scanLines(src.path, ix.offsets[i] ?? 0, (text) => {
