@@ -39,3 +39,27 @@ subprojects (tracecap, tracedeck) and improve them substantially. The legacy pip
 - No local LLM models or large caches on largo.
 - No prompt content exported off-host by default (OpenCode prompts stripped at the gateway;
   agy hook never exports prompts/tool args).
+
+## 2026-12-21 — supersedes "Current facts (2026-12-08)", "Phases" and the prompt-content non-goal
+- **SSoT mandate (owner, 2026-12-21).** agentography is the single source of truth for capture,
+  viewing and agent OTel work. Other kb notes on the topic are moved into
+  `projects/agentography/` or deprecated and blocked off (manifests in
+  `projects/agentography/kb-consolidation-2026-12-21/`).
+- **Releases since 2026-12-08:**
+  - 0.7.0 `trace-curate.py` retention;
+  - 0.8.0 tolerances and back pressure;
+  - 0.8.1 content capture ON. The owner decided on 2026-12-11 that prompts, tool arguments
+    and results are exported. This supersedes the "no prompt content exported" non-goal.
+- **Phases 2–4 are now one plan:** kb
+  `projects/agentography/ui-overhaul-2026-12/plan-draft-consolidation-and-ui-overhaul` (R1–R5,
+  due 2026-12-22). It is DRAFT and awaits owner decisions D1–D5 (see CURRENT_TASK_STATE).
+- Workstreams:
+  - Server S1–S7: projects/turns/facsimile APIs, real status, legacy+tracecap dedupe, Tempo join,
+    watcher error handling.
+  - Web W1–W7: virtualizer fix, router, sidebar tree, breadcrumb menus + Ctrl+K, Transcript
+    facsimile lens, Inspector, keyboard map.
+  - Consolidation C1–C5: root pnpm workspace + shared schema, delete dead planes, port shell
+    scripts to Python, one kb hub, Grafana port > 10000.
+- Hierarchy (D1 pending): Project → Session (`session.id`, facsimile unit) → Turn (promptId /
+  OTel trace) → Step (transcript uuid). The facsimile is built from the native transcript,
+  not from OTel; Claude captures carry no trace_id.

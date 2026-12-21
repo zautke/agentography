@@ -53,3 +53,16 @@ Checkbox state. Supersede with dated notes; do not delete history.
 - [x] 2026-12-08 0.4.0: agy OTel hook adapter (live on adagio; header decoding fixed).
 - [x] 2026-12-08 0.5.0: boot-scan outage fix (INC-2026-12-008 restored 03:19:21Z).
 - [x] 2026-12-08 0.6.0: continuity set adopted (this file).
+
+## Open (2026-12-21) — supersedes nothing above; adds the overhaul
+- [ ] Owner decisions D1–D5 on the overhaul plan (CURRENT_TASK_STATE lists them with recommendations).
+- [ ] Execute plan workstreams S1–S7, W1–W7, C1–C5 (kb plan note), per D2's branching answer.
+  - [ ] W1 first: `useVirtualizer` in `tracedeck/web/src/components/shared/Lane.tsx:56` has no `getItemKey`, and
+        the 6000-event front trim at `tracedeck/web/src/stores/sessionStore.ts:179` (`MAX_EVENTS = 6000`, line 13) shifts indices. This is the root cause of
+        the open timeline row-overlap defect (TanStack issues #1133, #1423).
+  - [ ] S7 first: handle chokidar `FSWatcher` and tailer `error` events (log, back off, retry), plus
+        a negative test that injects a watcher error and asserts the process survives.
+- [x] Version drift: `tracedeck/**/package.json` were `0.8.0` while CHANGELOG released `0.8.1`; fixed in the 0.8.2 release commit.
+- [ ] kb consolidation: verify the three manifests, integrate into the hub, and act on the
+      "Outside kb" lists (repo-side deprecation needs its own decision per repo).
+- [ ] Decide fate of zautke/trace-capture (ties to D3).
