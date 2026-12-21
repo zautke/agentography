@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Continuity set refreshed for the 2026-12-21 hand-off: agentography is the single source of truth for capture, TraceDeck and agent OTel work (kb consolidated into `projects/agentography/`); TraceDeck UI overhaul plan parked on owner decisions D1–D5 (`docs/continuity-2026-12-21-consolidation-handoff`)
+
 ## [0.8.1] - 2026-12-20
 
 ### Changed
