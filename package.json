@@ -1,6 +1,6 @@
 {
   "name": "agentography",
-  "version": "0.8.2+129",
+  "version": "0.8.2+130",
   "private": true,
   "type": "module",
   "scripts": {

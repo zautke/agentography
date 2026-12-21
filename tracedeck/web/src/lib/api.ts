@@ -25,9 +25,16 @@ export type TurnInfo = z.infer<typeof TurnInfo>;
 
 /** Records stay loosely typed on purpose: a malformed record must still reach
  *  the transcript (rendered raw), never fail the whole page. */
+/** Meta lines (e.g. file-history snapshots) carry no uuid; the server sends
+ *  null. Such a record keeps its type and role, under a synthetic id that is
+ *  unique in this page view (rows key on it). */
+let noIdSeq = 0;
 export const FacsimileRecord = z
   .object({
-    uuid: z.string(),
+    uuid: z
+      .string()
+      .nullish()
+      .transform((u) => u ?? `noid-${++noIdSeq}`),
     parentUuid: z.string().nullish(),
     logicalParentUuid: z.string().nullish(),
     turnId: z.string().nullish(),
@@ -35,7 +42,8 @@ export const FacsimileRecord = z
     role: z.string().nullish(),
     isSidechain: z.boolean().nullish(),
     agentId: z.string().nullish(),
-    type: z.string().nullish(),
+    // Always sent by the server; its absence marks a malformed record.
+    type: z.string(),
     raw: z.unknown(),
   })
   .loose();
@@ -48,10 +56,14 @@ const FacsimilePage = z.object({
 });
 
 const REQUEST_TIMEOUT_MS = 30_000;
+/** The first /turns or /facsimile read of a session builds its transcript
+ *  index on the server: ~30 s for a 3.7 GB session on the bench, longer over
+ *  the production bind mount. Those reads get a wider ceiling. */
+const INDEX_READ_TIMEOUT_MS = 180_000;
 
-async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
+async function getJson(url: string, signal?: AbortSignal, timeoutMs = REQUEST_TIMEOUT_MS): Promise<unknown> {
   // A hung request must surface as an error, never as "loading…" forever.
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(timeoutMs);
   const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
   return res.json();
@@ -70,7 +82,7 @@ export async function fetchProjects(signal?: AbortSignal): Promise<ProjectInfo[]
 }
 
 export async function fetchTurns(key: SessionKey, signal?: AbortSignal): Promise<TurnInfo[]> {
-  const parsed = z.object({ turns: z.array(TurnInfo) }).safeParse(await getJson(sessionUrl(key, "turns"), signal));
+  const parsed = z.object({ turns: z.array(TurnInfo) }).safeParse(await getJson(sessionUrl(key, "turns"), signal, INDEX_READ_TIMEOUT_MS));
   if (!parsed.success) throw new Error("GET turns: unexpected response shape");
   return parsed.data.turns;
 }
@@ -97,7 +109,7 @@ export async function fetchFacsimilePage(
 ): Promise<{ records: FacsimileRecord[]; nextCursor: string | null; total: number | null }> {
   const extra: Record<string, string> = { limit: String(limit) };
   if (cursor) extra.cursor = cursor;
-  const parsed = FacsimilePage.safeParse(await getJson(sessionUrl(key, "facsimile", extra), signal));
+  const parsed = FacsimilePage.safeParse(await getJson(sessionUrl(key, "facsimile", extra), signal, INDEX_READ_TIMEOUT_MS));
   if (!parsed.success) throw new Error("GET facsimile: unexpected response shape");
   return {
     records: parsed.data.records.map((r, i) => coerceRecord(r, i)),

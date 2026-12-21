@@ -118,6 +118,14 @@ describe("facsimile record -> block mapping", () => {
     expect(buildBlocks([bad], OPTS)).toMatchObject([{ kind: "raw" }]);
   });
 
+  it("keeps a meta record whose uuid is null (server contract) instead of calling it malformed", () => {
+    const a = coerceRecord({ uuid: null, type: "file-history-snapshot", role: "meta", raw: { type: "file-history-snapshot" } }, 0);
+    const b = coerceRecord({ uuid: null, type: "file-history-snapshot", role: "meta", raw: { type: "file-history-snapshot" } }, 1);
+    expect(a.type).toBe("file-history-snapshot");
+    expect(a.uuid).toMatch(/^noid-/);
+    expect(a.uuid).not.toBe(b.uuid);
+  });
+
   it("NEGATIVE: an assistant record with non-array content becomes one raw block", () => {
     const blocks = buildBlocks([rec("a1", { type: "assistant", message: { content: 42 } })], OPTS);
     expect(blocks).toMatchObject([{ kind: "raw", uuid: "a1" }]);
