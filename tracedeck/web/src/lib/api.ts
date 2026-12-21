@@ -47,8 +47,12 @@ const FacsimilePage = z.object({
   total: z.number().nullish(),
 });
 
+const REQUEST_TIMEOUT_MS = 30_000;
+
 async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
-  const res = await fetch(url, signal ? { signal } : {});
+  // A hung request must surface as an error, never as "loading…" forever.
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (!res.ok) throw new Error(`GET ${url} failed: ${res.status}`);
   return res.json();
 }

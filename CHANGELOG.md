@@ -13,6 +13,7 @@
 
 - tracedeck consolidation ui overhaul  web (`feat/tracedeck-consolidation-ui-overhaul--web`)
   - 117 · [030ecb4](https://github.com/zautke/agentography/commit/030ecb41ec32ef60d3c403d810f9044d9c2c12ad) fix(web): stable virtualizer keys so trimmed lanes stop overlapping (W1)
+  - 118 · [16bc657](https://github.com/zautke/agentography/commit/16bc6577ce8cbf11e3a4444d7caab8c2b202840a) feat(web): tree navigation, URL state and transcript lens (W2-W7)
 
 ## [0.8.2] - 2026-12-20
 
