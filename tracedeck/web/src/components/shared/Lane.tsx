@@ -4,6 +4,7 @@ import type { DashEvent } from "../../types/dashEvent";
 import type { SessionKey } from "../../lib/sessionKey";
 import type { FollowState, Selection } from "../../stores/sessionStore";
 import { buildLaneItems, type LaneItem } from "../../lib/laneItems";
+import { laneIndexOf } from "../../lib/lensNav";
 import {
   AttachmentRow,
   MarkerRow,
@@ -87,6 +88,15 @@ export function Lane({
     const idx = items.findIndex((it) => it.seq === scrubSeq);
     if (idx >= 0) virtualizer.scrollToIndex(idx, { align: "center" });
   }, [scrubSeq, items, virtualizer]);
+
+  // Keyboard selection (j/k, J/K, g/G) brings the selected row into view.
+  const lastSelected = useRef(selected);
+  useEffect(() => {
+    if (selected === lastSelected.current) return;
+    lastSelected.current = selected;
+    const idx = laneIndexOf(items, selected);
+    if (idx >= 0) virtualizer.scrollToIndex(idx, { align: "auto" });
+  }, [selected, items, virtualizer]);
 
   const handleScroll = useCallback(() => {
     const el = parentRef.current;

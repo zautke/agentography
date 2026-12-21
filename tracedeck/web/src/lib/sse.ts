@@ -2,6 +2,8 @@ import { DashEvent, SessionListPayload } from "../types/dashEvent";
 import { sessionListStore } from "../stores/sessionListStore";
 import { getOrCreateSessionStore } from "../stores/registry";
 import { makeSessionKey } from "./sessionKey";
+import { coerceRecord } from "./api";
+import { appendLive, reconcileFacsimile } from "../stores/navStore";
 
 export interface SseHandle {
   close: () => void;
@@ -25,6 +27,9 @@ export function connectSse(onFatalError: () => void, since?: string, session?: s
   if (session) params.set("session", session);
   const url = params.size ? `/api/stream?${params}` : "/api/stream";
   const es = new EventSource(url);
+
+  // Fires on the first connect and on every automatic reconnect.
+  if (session) es.addEventListener("open", () => reconcileFacsimile(session));
 
   es.addEventListener("session-list", (e) => {
     const msgEvent = e as MessageEvent<string>;
@@ -50,6 +55,17 @@ export function connectSse(onFatalError: () => void, since?: string, session?: s
   };
   es.addEventListener("event", handleEventFrame);
   es.addEventListener("marker", handleEventFrame);
+
+  // Live transcript appends for the Transcript lens: { sinkSessionId, records }.
+  es.addEventListener("facsimile", (e) => {
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as { sinkSessionId?: unknown; records?: unknown };
+      if (typeof data.sinkSessionId !== "string" || !Array.isArray(data.records)) return;
+      appendLive(data.sinkSessionId, data.records.map((r, i) => coerceRecord(r, i)));
+    } catch {
+      /* malformed frame: ignore, the next page load fills any gap */
+    }
+  });
 
   es.onerror = () => {
     if (es.readyState === EventSource.CLOSED) {
