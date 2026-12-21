@@ -65,11 +65,11 @@ documents the container side.
   `stream-json` — only interactive-CLI or `-p` invocations emit the full
   `claude_code.interaction` / `claude_code.tool` span tree. `claude_code.llm_request` (panel 5,
   "LLM request detail") survives regardless of invocation mode. This is expected degradation,
-  not a bug — see `docs/blackboard/tracedeck/phase-2/grafana-dashboards-plan.md`.
+  not a bug — see `docs/archive/blackboard/tracedeck/phase-2/grafana-dashboards-plan.md`.
 
 ## Metric-name verification status
 
 Only 2 of the 8 metrics-dashboard panel metric names were primary-source-confirmed at plan time
 (`claude_code_cost_usage_USD_total`, `claude_code_token_usage_tokens_total`). The rest were
 pattern-derived from the OTel Collector's naming convention. Live verification log:
-`docs/blackboard/tracedeck/phase-3/grafana-evidence.md`.
+`docs/archive/blackboard/tracedeck/phase-3/grafana-evidence.md`.

@@ -9,7 +9,7 @@
 > **Retired 2026-10-25:** Gemini CLI and Antigravity (`agy`) no longer exist in this organisation. Every `~/.gemini`, `GEMINI.md`, `gemini-settings.json` or `agy` instruction below is historical; nothing is projected into `~/.gemini` any more (PR #38).
 
 
-Operational runbook for the `tracecap` system (see `docs/trace-capture.md` for the
+Operational runbook for the `tracecap` system (see `docs/design/trace-capture.md` for the
 design and `tracecap/tracecap/` for the code). tracecap is a hook-driven,
 **never-blocking** observer that streams a verbatim record of every Claude Code session —
 model thinking, all tool I/O, and per-sub-agent deliberation — to an append-only JSONL
@@ -634,5 +634,5 @@ Prefer `TRACE_ENABLE=0` (§4.2) for a reversible, session-safe disable; remove t
 
 _This runbook is generated from and kept in sync with the `tracecap` source. When the
 code changes, regenerate or update the affected section. Cross-references: design →
-`docs/trace-capture.md`; code → `tracecap/tracecap/`; tests →
+`docs/design/trace-capture.md`; code → `tracecap/tracecap/`; tests →
 `tracecap/run_tests.py`._
