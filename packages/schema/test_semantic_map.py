@@ -35,7 +35,9 @@ def prom_stem(name: str) -> str:
 
 
 # Valid Prometheus export tail after an OTel metric stem: optional unit token, optional type suffix.
-PROM_TAIL = re.compile(r"(_(seconds|milliseconds|USD|bytes|tokens|ratio))?(_(total|bucket|count|sum|created))?")
+PROM_UNITS = r"_(seconds|milliseconds|USD|bytes|tokens|ratio)"
+PROM_TAIL = re.compile(rf"({PROM_UNITS})?(_(total|bucket|count|sum|created))?")
+PROM_UNIT_TOTAL = re.compile(rf"({PROM_UNITS})?_total")  # for stems whose OTel name itself ends in .total
 
 
 def unmapped(signal: str, names) -> list[str]:
@@ -51,10 +53,12 @@ def unmapped(signal: str, names) -> list[str]:
                 return True
             for s in exact:
                 # Prometheus puts the unit before _total (active_time.total -> active_time_seconds_total), so a
-                # stem ending in _total is also tried without it; the tail must be ONLY unit + type suffixes.
-                for base in {s, s.removesuffix("_total")}:
-                    if n.startswith(base) and PROM_TAIL.fullmatch(n[len(base):]):
-                        return True
+                # stem ending in _total is also tried without it, and then may only end in [unit]_total.
+                if n.startswith(s) and PROM_TAIL.fullmatch(n[len(s):]):
+                    return True
+                base = s.removesuffix("_total")
+                if base != s and n.startswith(base) and PROM_UNIT_TOTAL.fullmatch(n[len(base):]):
+                    return True
             return False
         return sorted(n for n in set(names) if not hit(n))
     return sorted(n for n in set(names) if n not in exact and not n.startswith(prefixes))
@@ -133,7 +137,8 @@ class Coverage(unittest.TestCase):
 
     def test_negative_metric_extra_name_parts_fail(self):
         """Deliberate error (Codex P2 on PR #11): extra name parts after a mapped stem. PASS = both reported."""
-        bad = ["claude_code_session_count_unmapped_total", "gen_ai_client_operation_duration_unmapped_bucket"]
+        bad = ["claude_code_session_count_unmapped_total", "gen_ai_client_operation_duration_unmapped_bucket",
+               "claude_code_active_time_bucket", "claude_code_active_time_seconds_bucket"]  # .total stem: only [unit]_total
         self.assertEqual(unmapped("metric", bad), sorted(bad))
 
     def test_legacy_hook_bridge(self):
