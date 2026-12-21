@@ -16,7 +16,7 @@ const app = new Hono();
 // background boot index of the sinks (INC-2026-12-008).
 app.get("/healthz", (c) => c.json({ ok: true, ...registry.scanStatus() }));
 registerSseRoute(app, registry);
-registerRestRoutes(app, registry);
+registerRestRoutes(app, registry, { tempoUrl: env.TRACEDECK_TEMPO_URL });
 if (env.WEB_ROOT) {
   app.use("/*", serveStatic({ root: env.WEB_ROOT }));
   app.get("/*", serveStatic({ path: `${env.WEB_ROOT}/index.html` }));

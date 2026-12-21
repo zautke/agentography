@@ -31,4 +31,7 @@ export const env = {
   TRACE_DIR: required("TRACE_DIR"),
   TRACE_ROOT: required("TRACE_ROOT"),
   WEB_ROOT: process.env.WEB_ROOT,
+  /** Tempo HTTP API base for the turn -> trace join (S6). Optional by design:
+   *  unset turns the join off and every turn's traceId stays null. */
+  TRACEDECK_TEMPO_URL: process.env.TRACEDECK_TEMPO_URL || null,
 };

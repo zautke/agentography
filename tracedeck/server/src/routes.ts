@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { Hono } from "hono";
 import type { SessionRegistry } from "./sessions.js";
+import { joinTraceIds } from "./tempo.js";
 import type { Sink } from "./types.js";
 
 /** :id alone doesn't disambiguate a dual-run session_id collision across
@@ -37,7 +38,8 @@ function safeResolveArtifact(root: string, requested: string): string | null {
   return null;
 }
 
-export function registerRestRoutes(app: Hono, registry: SessionRegistry): void {
+/** `tempoUrl`: Tempo's HTTP API base (TRACEDECK_TEMPO_URL); null leaves turn traceIds null. */
+export function registerRestRoutes(app: Hono, registry: SessionRegistry, opts: { tempoUrl: string | null } = { tempoUrl: null }): void {
   app.get("/api/sessions", (c) => {
     return c.json({ sessions: registry.listSessions() });
   });
@@ -50,7 +52,8 @@ export function registerRestRoutes(app: Hono, registry: SessionRegistry): void {
     const sessionId = c.req.param("id");
     const sink = resolveSink(c.req.query("sink"), registry, sessionId);
     if (!sink) return c.json({ error: "unknown session" }, 404);
-    return c.json({ turns: (await registry.turns(sink, sessionId)) ?? [] });
+    const turns = (await registry.turns(sink, sessionId)) ?? [];
+    return c.json({ turns: opts.tempoUrl === null ? turns : await joinTraceIds(opts.tempoUrl, sessionId, turns) });
   });
 
   app.get("/api/sessions/:id/facsimile", async (c) => {
