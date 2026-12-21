@@ -68,7 +68,7 @@ Earlier the same day:
   - Whether :8888 is actually serving is **UNVERIFIED**: the startup log lines have rotated away (json-file, `max-size 10m`, `max-file 3`).
 - **The gateway's internal metrics are NOT in the LGTM Prometheus.** The `otelcol_*` series there have `instance=a1bf0d11-…`, exporters `otlp_http/logs|traces|metrics`. That is the collector **inside** `grafana/otel-lgtm`, not the gateway (whose `service.instance.id` is `b4b8d00f-e378-4a33-9060-01f9409659f2` in its debug log). Do not use those series as gateway evidence.
 - **Traffic.** In the 10 minutes before 23:15Z the debug exporter printed 190 trace batches (≈19/min) from Claude Code, OpenCode and Codex. **After cutover the debug exporter (`verbosity: normal`) prints span attributes, so full prompt content will also land in the Docker json log**, which rotates at 3 × 10 MB. Capture shutdown evidence immediately, before rotation.
-- **Grafana datasource proxy works anonymously.** Use `http://adagio.local:4350/api/datasources/proxy/uid/{tempo,loki,prometheus}/…`. Loki `service_name` values seen: `claude-code`, `codex-app-server`, `codex_cli_rs`.
+- **Grafana datasource proxy works anonymously.** Use `http://adagio.local:14552/api/datasources/proxy/uid/{tempo,loki,prometheus}/…`. Loki `service_name` values seen: `claude-code`, `codex-app-server`, `codex_cli_rs`.
 - **dot-agents delivery** (`scripts/bootstrap-symlinks.sh`):
   - Claude: `~/.claude/settings.json` is a **regenerated copy**, not a link. `merge-claude-settings.py` resolves `${VAR}` from the env contract **at merge time**, so the raw-bodies path is frozen into the file. Changing the variable later requires re-running the merge.
   - **Codex: `~/.codex/config.toml` is `seed_file`d. If it already exists, bootstrap logs `KEEP` and does not overwrite it.** The Codex gate flip therefore **does not reach live Codex through relink**; it must be applied by hand on each host (§5.2).
@@ -155,7 +155,7 @@ docker --context adagio-ssh inspect tracedeck-otel-gateway > "$EV/inspect-before
 docker --context adagio-ssh logs --since 15m tracedeck-otel-gateway > "$EV/gw-log-before.txt" 2>&1
 grep -cE 'Exporting failed|Dropping data|Will retry' "$EV/gw-log-before.txt"   # expect 0
 gwm > "$EV/m-T0.txt"; gwsum < "$EV/m-T0.txt"
-P=http://adagio.local:4350/api/datasources/proxy/uid/prometheus/api/v1/query
+P=http://adagio.local:14552/api/datasources/proxy/uid/prometheus/api/v1/query
 curl -sG $P --data-urlencode 'query=otelcol_exporter_queue_size' > "$EV/lgtm-internal-queue-T0.json"   # downstream (LGTM-internal collector), expect all "0"
 ```
 
@@ -362,7 +362,7 @@ curl -sS -o "$EV/probe-logs.out" -w '%{http_code}\n' http://adagio.local:14318/v
 JSON
 curl -sS -o /dev/null -w '%{http_code}\n' http://adagio.local:14318/v1/traces -H 'Content-Type: application/json' -d '{}'   # negative: no auth -> expect 401
 sleep 20
-G=http://adagio.local:4350/api/datasources/proxy/uid
+G=http://adagio.local:14552/api/datasources/proxy/uid
 curl -sS "$G/tempo/api/traces/$TID" > "$EV/tempo-probe.json"
 python3 -I -c 'import json,sys;d=json.dumps(json.load(open(sys.argv[1])));print("ai.prompt kept" if "ai.prompt" in d and sys.argv[2] in d else "ai.prompt MISSING")' "$EV/tempo-probe.json" "$MK"
 curl -sSG "$G/loki/loki/api/v1/query_range" --data-urlencode "query={service_name=\"cutover-probe\"} |= \"$MK\"" --data-urlencode since=10m > "$EV/loki-probe.json"
@@ -442,7 +442,7 @@ ssh adagio 'git -C $HOME\.agents pull --ff-only; Get-Content $HOME\.agents\VERSI
 
 ### 5.4 Per-CLI live verification (one marker per CLI, sent as the first prompt)
 
-Set `G=http://adagio.local:4350/api/datasources/proxy/uid` and `MK=$(cat "$EV/marker.txt")`, and prompt each CLI with `cutover check $MK-<cli>: run "echo $MK-<cli>"`.
+Set `G=http://adagio.local:14552/api/datasources/proxy/uid` and `MK=$(cat "$EV/marker.txt")`, and prompt each CLI with `cutover check $MK-<cli>: run "echo $MK-<cli>"`.
 
 | CLI | Query | Pass |
 |---|---|---|
