@@ -16,6 +16,10 @@ services:
       TRACE_DIR: /traces/current
       TRACE_ROOT: /traces/legacy
       WEB_ROOT: /app/tracedeck/web/dist
+      # A session with no write for this long is "idle" (S4). Required.
+      TRACEDECK_IDLE_AFTER_MS: ${TRACEDECK_IDLE_AFTER_MS}
+      # Tempo base URL for the turn trace_id join (S6); empty turns the join off.
+      TRACEDECK_TEMPO_URL: ${TRACEDECK_TEMPO_URL}
       # History in memory is bounded (MAX_EVENTS x MAX_HYDRATED); the boot scan
       # indexes head/tail windows only (INC-2026-12-008). The cap is headroom
       # left from the 2026-09-18 heap crash loop, when boot drained every file.

@@ -1,0 +1,2 @@
+{"parentUuid":null,"isSidechain":true,"promptId":"p1","agentId":"sub1","type":"user","message":{"role":"user","content":"Do the sub task"},"uuid":"x1","timestamp":"2026-12-21T10:00:02.100Z"}
+{"parentUuid":"x1","isSidechain":true,"agentId":"sub1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Sub done."}]},"uuid":"x2","timestamp":"2026-12-21T10:00:02.900Z"}

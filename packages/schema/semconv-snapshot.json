@@ -1,0 +1,1368 @@
+{
+ "genai_ref": "main@2c35770 (2026-12-19)",
+ "core_ref": "v1.46.0 (2026-12-14)",
+ "ids": {
+  "error.type": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "stable"
+  },
+  "gen_ai.agent.description": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.agent.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.agent.invocation.root": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.agent.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.agent.version": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.assistant.message": {
+   "source": "core",
+   "deprecated": {
+    "note": "Chat history is reported on `gen_ai.input.messages` attribute on spans or `gen_ai.client.inference.operation.details` event.\n",
+    "reason": "uncategorized"
+   },
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.choice": {
+   "source": "core",
+   "deprecated": {
+    "note": "Chat history is reported on `gen_ai.output.messages` attribute on spans or `gen_ai.client.inference.operation.details` event.\n",
+    "reason": "uncategorized"
+   },
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.client.embeddings.duration": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.embeddings.exception": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.client.embeddings.operation.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.fetch_response.exception": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.duration": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.exception": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.operation.details": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.operation.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.operation.output_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.time_per_output_chunk": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.time_to_first_chunk": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.usage.cache_read.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.usage.cache_write.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.usage.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.usage.output_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.inference.usage.reasoning.output_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.invoke_agent.duration": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.invoke_agent.exception": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.client.operation.duration": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.operation.exception": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.client.operation.time_per_output_chunk": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.operation.time_to_first_chunk": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.client.realtime_session.ended": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.client.realtime_session.started": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.client.token.usage": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.completion": {
+   "source": "core",
+   "deprecated": {
+    "note": "Removed, no replacement at this time.",
+    "reason": "obsoleted"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.conversation.compacted": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.conversation.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.data_source.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.embeddings.dimension.count": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.evaluation.explanation": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.evaluation.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.evaluation.result": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.evaluation.score.label": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.evaluation.score.value": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.execute_tool.duration": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.execute_tool.exception": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.input.messages": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.input.messages_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.invoke_agent.duration": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.invoke_agent.exception": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.invoke_agent.inference_calls": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.invoke_agent.tool_calls": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.main_agent.description": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.main_agent.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.main_agent.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.memory.query.text": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.memory.query.text_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.memory.record.count": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.memory.record.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.memory.records": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.memory.records_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.memory.store.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.openai.request.response_format": {
+   "source": "core",
+   "deprecated": {
+    "note": "Replaced by `gen_ai.output.type`, which has moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.openai.request.seed": {
+   "source": "core",
+   "deprecated": {
+    "note": "Replaced by `gen_ai.request.seed`, which has moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.openai.request.service_tier": {
+   "source": "core",
+   "deprecated": {
+    "note": "Replaced by `openai.request.service_tier`, which has moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.openai.response.service_tier": {
+   "source": "core",
+   "deprecated": {
+    "note": "Replaced by `openai.response.service_tier`, which has moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.openai.response.system_fingerprint": {
+   "source": "core",
+   "deprecated": {
+    "note": "Replaced by `openai.response.system_fingerprint`, which has moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.operation.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.output.messages": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.output.messages_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.output.type": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.prompt": {
+   "source": "core",
+   "deprecated": {
+    "note": "Removed, no replacement at this time.",
+    "reason": "obsoleted"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.prompt.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.prompt.variables": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.prompt.variables_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.prompt.version": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.provider.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.realtime_session.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.choice.count": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.encoding_formats": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.frequency_penalty": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.max_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.model": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.presence_penalty": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.previous_response.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.reasoning.level": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.seed": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.service_tier": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.stop_sequences": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.stream": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.stream_cursor": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.temperature": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.top_k": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.request.top_p": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.response.finish_reasons": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.response.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.response.model": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.response.service_tier": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.response.status": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.response.time_to_first_chunk": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.retrieval.documents": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.retrieval.documents_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.retrieval.duration": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.retrieval.query.text": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.retrieval.query.text_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.retrieval.top_k": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.server.request.duration": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.server.time_per_output_token": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.server.time_to_first_token": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "metric",
+   "stability": "development"
+  },
+  "gen_ai.skill.description": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.skill.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.skill.resource.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.skill.source.uri": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.system": {
+   "source": "core",
+   "deprecated": {
+    "note": "Replaced by `gen_ai.provider.name`, which has moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.system.message": {
+   "source": "core",
+   "deprecated": {
+    "note": "Chat history is reported on `gen_ai.system_instructions` attribute on spans or `gen_ai.client.inference.operation.details` event.\n",
+    "reason": "uncategorized"
+   },
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.system_instructions": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.system_instructions_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.token.modality": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.token.type": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.call.arguments": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.call.arguments_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.call.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.call.result": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.call.result_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.definitions": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.definitions_ref": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.description": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.message": {
+   "source": "core",
+   "deprecated": {
+    "note": "Chat history is reported on `gen_ai.input.messages` attribute on spans or `gen_ai.client.inference.operation.details` event.\n",
+    "reason": "uncategorized"
+   },
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.tool.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.tool.type": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.transfer.mode": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.transfer.target.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.audio.cache_read.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.audio.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.audio.output_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.cache_creation.input_tokens": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.cache_read.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.cache_write.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.completion_tokens": {
+   "source": "core",
+   "deprecated": {
+    "note": "Replaced by `gen_ai.usage.output_tokens`, which has moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.image.cache_read.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.image.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.image.output_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.output_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.prompt_tokens": {
+   "source": "core",
+   "deprecated": {
+    "note": "Replaced by `gen_ai.usage.input_tokens`, which has moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.reasoning.output_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.text.cache_read.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.text.input_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.usage.text.output_tokens": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "gen_ai.user.message": {
+   "source": "core",
+   "deprecated": {
+    "note": "Chat history is reported on `gen_ai.input.messages` attribute on spans or `gen_ai.client.inference.operation.details` event.\n",
+    "reason": "uncategorized"
+   },
+   "kind": "event",
+   "stability": "development"
+  },
+  "gen_ai.workflow.name": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry GenAI semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-genai).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.arch": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.cpu.cache.l2.size": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.cpu.family": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.cpu.model.id": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.cpu.model.name": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.cpu.stepping": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.cpu.vendor.id": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.id": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.image.id": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.image.name": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.image.version": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.ip": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.mac": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.name": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "host.type": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "mcp.method.name": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "mcp.protocol.version": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "mcp.resource.uri": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "mcp.session.id": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "openai.api.type": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "openai.response.system_fingerprint": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "os.build_id": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "os.description": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "os.name": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "os.type": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "os.version": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "server.address": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "stable"
+  },
+  "server.as.number": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "server.as.organization": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "server.mac.address": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "server.port": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "stable"
+  },
+  "server.prefix": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "server.service.name": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "server.service.namespace": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "service.criticality": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "stable"
+  },
+  "service.instance.cost_center.id": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "service.instance.cost_center.name": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "service.instance.id": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "stable"
+  },
+  "service.name": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "stable"
+  },
+  "service.namespace": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "stable"
+  },
+  "service.version": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "stable"
+  },
+  "session.end": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry Client-Side semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-client-side).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "event",
+   "stability": "development"
+  },
+  "session.id": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry Client-Side semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-client-side).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "session.previous_id": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry Client-Side semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-client-side).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "session.start": {
+   "source": "core",
+   "deprecated": {
+    "note": "Moved to the [OpenTelemetry Client-Side semantic conventions repository](https://github.com/open-telemetry/semantic-conventions-client-side).\n",
+    "reason": "uncategorized"
+   },
+   "kind": "event",
+   "stability": "development"
+  },
+  "span:gen_ai.client.embeddings": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.client.inference": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.client.invoke_agent": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.create_agent.client": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.execute_tool": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.fetch_response.client": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.invoke_agent.internal": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.memory.client": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.plan.internal": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.realtime_inference.client": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.retrieval": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.retrieval.client": {
+   "source": "genai",
+   "deprecated": {
+    "note": "Calls to retrieval or search services SHOULD be instrumented following database or other applicable client semantic conventions. Retrieval performed by GenAI frameworks and applications SHOULD be reported with the `gen_ai.retrieval` span.\n",
+    "reason": "obsoleted"
+   },
+   "kind": "span",
+   "stability": "development"
+  },
+  "span:gen_ai.user_speech.internal": {
+   "source": "genai",
+   "deprecated": null,
+   "kind": "span",
+   "stability": "development"
+  },
+  "user.email": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "user.full_name": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "user.hash": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "user.id": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "user.name": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  },
+  "user.roles": {
+   "source": "core",
+   "deprecated": null,
+   "kind": "attribute",
+   "stability": "development"
+  }
+ }
+}

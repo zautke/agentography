@@ -69,3 +69,11 @@ Checkbox state. Supersede with dated notes; do not delete history.
 - [ ] kb consolidation: verify the three manifests, integrate into the hub, and act on the
       "Outside kb" lists (repo-side deprecation needs its own decision per repo).
 - [ ] Decide fate of zautke/trace-capture (ties to D3).
+- [ ] Flaky on the Windows host only (pre-existing, PR #8): `tailer.test.ts` "re-reads a file
+      replaced between the window and the handoff" fails 1 of 4 parallel full runs, 0 of 12
+      isolated. Cause unverified (rename/inode under load, possibly Defender).
+- [ ] At release: fold the per-sub-branch "### Added" bullets the build-stamp hook created into
+      the one task bullet (Keep a Changelog, one bullet per task).
+- [ ] After release: repoint the largo LaunchAgents (dot-agents) from the `.sh` shims to the
+      `.py` scripts, then delete the shims; production `.env`: `GRAFANA_PORT=14552`,
+      `TRACEDECK_IDLE_AFTER_MS=300000`, `TRACEDECK_TEMPO_URL=http://otel-lgtm:3200`.

@@ -13,6 +13,8 @@ import { MAX_CLIENT_LAG_BYTES, registerSseRoute } from "../src/sse.js";
 import { SessionRegistry as RealSessionRegistry, type SessionRegistry } from "../src/sessions.js";
 import type { DashEvent, SessionInfo, Sink } from "../src/types.js";
 
+const IDLE_MS = 60_000;
+
 function makeDashEvent(sink: Sink, sessionId: string, seq: number): DashEvent {
   return {
     schemaV: 1,
@@ -99,8 +101,8 @@ async function collectSseIds(res: Response, quietMs = 250): Promise<string[]> {
 describe("SSE catch-up (C1 regression — correctness-findings.md Finding 1)", () => {
   it("delivers each event exactly once even when a live event lands on a not-yet-reached session during another session's backlog replay", async () => {
     const sessions: SessionInfo[] = [
-      { sink: "tracecap", sessionId: "A", status: "live", lastSeq: 500, cwd: null, startedAt: null },
-      { sink: "tracecap", sessionId: "B", status: "live", lastSeq: 0, cwd: null, startedAt: null },
+      { sink: "tracecap", sinks: ["tracecap"], sessionId: "A", status: "live", lastSeq: 500, cwd: null, startedAt: null },
+      { sink: "tracecap", sinks: ["tracecap"], sessionId: "B", status: "live", lastSeq: 0, cwd: null, startedAt: null },
     ];
     const registry = new FakeRegistry(sessions);
     // A large backlog for session A — the real host's e2e-smoke.md recorded an
@@ -135,8 +137,8 @@ describe("SSE catch-up (C1 regression — correctness-findings.md Finding 1)", (
 
   it("session= scopes backlog and live events to one session", async () => {
     const sessions: SessionInfo[] = [
-      { sink: "tracecap", sessionId: "A", status: "live", lastSeq: 0, cwd: null, startedAt: null },
-      { sink: "tracecap", sessionId: "B", status: "live", lastSeq: 0, cwd: null, startedAt: null },
+      { sink: "tracecap", sinks: ["tracecap"], sessionId: "A", status: "live", lastSeq: 0, cwd: null, startedAt: null },
+      { sink: "tracecap", sinks: ["tracecap"], sessionId: "B", status: "live", lastSeq: 0, cwd: null, startedAt: null },
     ];
     const registry = new FakeRegistry(sessions);
     registry.seedHistory("tracecap", "A", [makeDashEvent("tracecap", "A", 1), makeDashEvent("tracecap", "A", 2)]);
@@ -148,8 +150,8 @@ describe("SSE catch-up (C1 regression — correctness-findings.md Finding 1)", (
     const res = await app.request("/api/stream?session=tracecap:A");
     // Manifest frames arrive after the backlog, via the live handler.
     setTimeout(() => {
-      registry.emit("manifest", { sink: "tracecap", sessionId: "A", seq: 9 });
-      registry.emit("manifest", { sink: "tracecap", sessionId: "B", seq: 9 });
+      registry.emit("manifest", { sink: "tracecap", sinks: ["tracecap"], sessionId: "A", seq: 9 });
+      registry.emit("manifest", { sink: "tracecap", sinks: ["tracecap"], sessionId: "B", seq: 9 });
     }, 50);
     const ids = await collectSseIds(res);
     expect(ids).toContain("tracecap:A:9");
@@ -172,7 +174,7 @@ describe("SSE during the background boot scan", () => {
     const line = (seq: number): string =>
       JSON.stringify({ v: 1, ts: new Date(Date.UTC(2026, 11, 8, 0, 0, seq)).toISOString(), seq, session_id: "S", event: "PreToolUse", source: "hook", raw: {} });
     writeFileSync(path.join(dir, "events.jsonl"), [1, 2, 3].map(line).join("\n") + "\n");
-    const registry = new RealSessionRegistry(path.join(root, "tracecap"), path.join(root, "legacy-absent"));
+    const registry = new RealSessionRegistry(path.join(root, "tracecap"), path.join(root, "legacy-absent"), IDLE_MS);
     try {
       const app = new Hono();
       registerSseRoute(app, registry);
@@ -192,7 +194,7 @@ describe("SSE during the background boot scan", () => {
 // client more than MAX_CLIENT_LAG_BYTES behind is dropped; EventSource then
 // reconnects with Last-Event-ID and resumes from there.
 describe("SSE back pressure", () => {
-  const sessions: SessionInfo[] = [{ sink: "tracecap", sessionId: "A", status: "live", lastSeq: 5, cwd: null, startedAt: null }];
+  const sessions: SessionInfo[] = [{ sink: "tracecap", sinks: ["tracecap"], sessionId: "A", status: "live", lastSeq: 5, cwd: null, startedAt: null }];
 
   it("disconnects a client that stops reading once it is MAX_CLIENT_LAG_BYTES behind, and cleans up", async () => {
     const registry = new FakeRegistry(sessions);
@@ -271,37 +273,12 @@ describe("SSE back pressure", () => {
     expect(await collectSseIds(res)).toEqual(["tracecap:A:4", "tracecap:A:5"]);
   });
 
-  it("keeps stream-line ids in their own namespace, for dedup and resume (Codex P2, PR #8)", async () => {
+  it("ignores a Last-Event-ID in the retired stream form and replays in full (C2)", async () => {
     const registry = new FakeRegistry(sessions);
-    const stream = (line: number): DashEvent => ({ ...makeDashEvent("tracecap", "A", line), kind: "stream" });
-    // Event 1 and stream line 1 are different frames; stream line 9 is not event 9.
-    registry.seedHistory("tracecap", "A", [makeDashEvent("tracecap", "A", 1), stream(1), stream(9), stream(10), makeDashEvent("tracecap", "A", 2)]);
-    const app = new Hono();
-    registerSseRoute(app, registry as unknown as SessionRegistry);
-    // Each id carries the cursor in both files.
-    expect(await collectSseIds(await app.request("/api/stream?session=tracecap:A"))).toEqual([
-      "tracecap:A:1",
-      "tracecap:A:1:stream:1",
-      "tracecap:A:1:stream:9",
-      "tracecap:A:1:stream:10",
-      "tracecap:A:2:stream:10",
-    ]);
-    const res = await app.request("/api/stream?session=tracecap:A", { headers: { "Last-Event-ID": "tracecap:A:1:stream:9" } });
-    expect(await collectSseIds(res)).toEqual(["tracecap:A:1:stream:10", "tracecap:A:2:stream:10"]);
-  });
-
-  it("resumes each file on its own after a cold reload reorders history (Codex P2, PR #8)", async () => {
-    const registry = new FakeRegistry(sessions);
-    const stream = (line: number): DashEvent => ({ ...makeDashEvent("tracecap", "A", line), kind: "stream" });
-    // The client saw event 1, stream 1, stream 9; event 2 landed while it was
-    // away. A cold load lists every event before every stream line.
-    registry.seedHistory("tracecap", "A", [1, 2].map((s) => makeDashEvent("tracecap", "A", s)).concat([1, 9, 10].map(stream)));
+    registry.seedHistory("tracecap", "A", [1, 2].map((s) => makeDashEvent("tracecap", "A", s)));
     const app = new Hono();
     registerSseRoute(app, registry as unknown as SessionRegistry);
     const res = await app.request("/api/stream?session=tracecap:A", { headers: { "Last-Event-ID": "tracecap:A:1:stream:9" } });
-    expect(await collectSseIds(res)).toEqual(["tracecap:A:2:stream:9", "tracecap:A:2:stream:10"]);
-    // No event cursor: no event was delivered, so every event is new.
-    const fresh = await app.request("/api/stream?session=tracecap:A", { headers: { "Last-Event-ID": "tracecap:A:stream:9" } });
-    expect(await collectSseIds(fresh)).toEqual(["tracecap:A:1:stream:9", "tracecap:A:2:stream:9", "tracecap:A:2:stream:10"]);
+    expect(await collectSseIds(res)).toEqual(["tracecap:A:1", "tracecap:A:2"]);
   });
 });
