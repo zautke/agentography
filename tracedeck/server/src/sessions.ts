@@ -16,7 +16,7 @@ import {
   tracecapToDashEvent,
   type LegacyEnvelope,
 } from "./adapter.js";
-import { FileTailer, readEdgeLines, readTailLines } from "./tailer.js";
+import { FileTailer, readEdgeLines, readTailLines, type TailResult } from "./tailer.js";
 import type { DashEvent, SessionInfo, Sink } from "./types.js";
 import { watchSinkRoot } from "./watcher.js";
 
@@ -113,6 +113,19 @@ export const MAX_EVENTS = 6000;
  *  backstop for a client that connects with no `since=` at all. */
 export const MAX_HYDRATED = 12;
 
+/** Backoff bounds for retrying a read after a transient fs error. */
+export const RETRY_MIN_MS = 1000;
+export const RETRY_MAX_MS = 60_000;
+
+/** Errors that a later read can succeed past: host memory pressure and I/O
+ *  hiccups over the bind mount. EACCES/ENOENT are not retried; the next
+ *  watcher event reads again anyway. */
+const TRANSIENT_FS_CODES = new Set(["ENOMEM", "EIO", "EAGAIN", "EBUSY", "EMFILE", "ENFILE", "ETIMEDOUT"]);
+export function isTransientFsError(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && TRANSIENT_FS_CODES.has(code);
+}
+
 /** Boot-scan progress, served by /healthz. */
 export interface ScanStatus {
   ready: boolean;
@@ -127,6 +140,8 @@ export class SessionRegistry extends EventEmitter {
   private hydrateClock = 0;
   private scan: ScanStatus = { ready: false, indexed: 0, total: 0 };
   private stopped = false;
+  /** Pending backoff retries after transient fs errors, keyed by what they retry. */
+  private retries = new Map<string, { delay: number; timer: NodeJS.Timeout | null }>();
 
   constructor(
     private readonly traceDir: string,
@@ -154,6 +169,7 @@ export class SessionRegistry extends EventEmitter {
         onSessionRemoved: (id) => this.markDeleted("tracecap", id),
         onFileChanged: (id, file) => this.handleFileChanged("tracecap", id, file),
         onReady: () => this.rescanAfterReady("tracecap", this.traceDir),
+        onError: () => this.rescanWithBackoff("tracecap", this.traceDir),
       }),
     );
     this.watchers.push(
@@ -162,12 +178,15 @@ export class SessionRegistry extends EventEmitter {
         onSessionRemoved: (id) => this.markDeleted("legacy", id),
         onFileChanged: (id, file) => this.handleFileChanged("legacy", id, file),
         onReady: () => this.rescanAfterReady("legacy", this.traceRoot),
+        onError: () => this.rescanWithBackoff("legacy", this.traceRoot),
       }),
     );
   }
 
   async stop(): Promise<void> {
     this.stopped = true;
+    for (const r of this.retries.values()) if (r.timer) clearTimeout(r.timer);
+    this.retries.clear();
     await Promise.all(this.watchers.map((w) => w.close()));
   }
 
@@ -547,9 +566,54 @@ export class SessionRegistry extends EventEmitter {
     // try/catch, so it is caught here: an unreadable file (EACCES while the
     // host writer holds it) costs this event, not the process
     // (INC-2026-12-008; crashed the bench on the real corpus, 2026-12-11).
+    // A transient failure (ENOMEM/EIO under host memory pressure,
+    // INC-2026-12-013) is retried with backoff: the tailer cursor did not
+    // move, so the retry delivers the same bytes even if the file stops changing.
+    const retryKey = `poll:${this.key(sink, sessionId)}`;
     this.hydrate(state)
-      .then(() => this.pollSession(state))
-      .catch((err: unknown) => console.error(`[tracedeck] poll failed for ${sink} ${sessionId}:`, err));
+      .then(() => {
+        this.pollSession(state);
+        this.retrySucceeded(retryKey);
+      })
+      .catch((err: unknown) => {
+        console.error(`[tracedeck] poll failed for ${sink} ${sessionId}:`, err);
+        if (isTransientFsError(err)) this.retryLater(retryKey, () => this.handleFileChanged(sink, sessionId, fileName));
+      });
+  }
+
+  /** Runs `fn` after a backoff that doubles with each consecutive failure of
+   *  `key`, from RETRY_MIN_MS to RETRY_MAX_MS. At most one timer per key. */
+  private retryLater(key: string, fn: () => void): void {
+    if (this.stopped) return;
+    const r = this.retries.get(key) ?? { delay: RETRY_MIN_MS / 2, timer: null };
+    if (r.timer) return;
+    r.delay = Math.min(r.delay * 2, RETRY_MAX_MS);
+    r.timer = setTimeout(() => {
+      r.timer = null;
+      if (!this.stopped) fn();
+    }, r.delay);
+    r.timer.unref();
+    this.retries.set(key, r);
+  }
+
+  /** Resets `key`'s backoff once a retried operation succeeds. */
+  private retrySucceeded(key: string): void {
+    const r = this.retries.get(key);
+    if (r && !r.timer) this.retries.delete(key);
+  }
+
+  /** Watcher `error` (a failed scandir: entries may have been missed): rescan
+   *  the sink root, backing off while the rescan itself keeps failing. */
+  private rescanWithBackoff(sink: Sink, root: string): void {
+    const key = `rescan:${sink}`;
+    this.retryLater(key, () => {
+      this.scanExisting(sink, root, true)
+        .then(() => this.retrySucceeded(key))
+        .catch((err: unknown) => {
+          console.error(`[tracedeck] rescan after watcher error failed for ${sink} ${root}:`, err);
+          this.rescanWithBackoff(sink, root);
+        });
+    });
   }
 
   /** Drains every tailer of a hydrated session now. Live appends are small;
@@ -567,7 +631,15 @@ export class SessionRegistry extends EventEmitter {
     if (state.sink === "legacy" && state.legacyTailers) {
       const { events, control } = state.legacyTailers;
       const ev = events.poll();
-      const ct = control.poll();
+      // events.poll() has already advanced its cursor: a control read failing
+      // now must not drop those lines. Emit them, then rethrow for the retry.
+      let ct: TailResult = { lines: [], rewritten: false, more: false };
+      let controlErr: unknown = null;
+      try {
+        ct = control.poll();
+      } catch (err) {
+        controlErr = err;
+      }
       const eventEnvs = ev.lines
         .map((l) => parseLegacyLine(l.text, "events"))
         .filter((x): x is LegacyEnvelope => x !== null);
@@ -578,6 +650,7 @@ export class SessionRegistry extends EventEmitter {
         const dashEvent = legacyToDashEvent(env);
         if (dashEvent) this.recordAndEmit(state, dashEvent);
       }
+      if (controlErr !== null) throw controlErr as Error;
       return ev.more || ct.more;
     }
     if (state.sink === "tracecap" && state.tracecapTailers) {
