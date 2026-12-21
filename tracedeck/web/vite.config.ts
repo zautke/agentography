@@ -16,6 +16,9 @@ export default defineConfig(({ mode }) => {
   const grafanaPort = env.GRAFANA_PORT ?? "12300";
   const grafanaMetricsUid = env.GRAFANA_DASH_METRICS_UID ?? "tracedeck-metrics";
   const grafanaTracesUid = env.GRAFANA_DASH_TRACES_UID ?? "tracedeck-traces";
+  // Full Grafana base URL from .env (e.g. http://adagio.local:<port>); empty =
+  // the page derives it from the browser's own host + GRAFANA_PORT.
+  const grafanaUrl = env.GRAFANA_URL ?? "";
 
   return {
     envDir: ENV_DIR,
@@ -27,6 +30,7 @@ export default defineConfig(({ mode }) => {
       "import.meta.env.VITE_GRAFANA_PORT": JSON.stringify(grafanaPort),
       "import.meta.env.VITE_GRAFANA_DASH_METRICS_UID": JSON.stringify(grafanaMetricsUid),
       "import.meta.env.VITE_GRAFANA_DASH_TRACES_UID": JSON.stringify(grafanaTracesUid),
+      "import.meta.env.VITE_GRAFANA_URL": JSON.stringify(grafanaUrl),
     },
     plugins: [react(), tailwindcss()],
     server: {

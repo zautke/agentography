@@ -1,0 +1,116 @@
+import { createStore } from "zustand/vanilla";
+import { useStore } from "zustand";
+import { fetchFacsimilePage, fetchProjects, fetchTurns, type FacsimileRecord, type ProjectInfo, type TurnInfo } from "../lib/api";
+import type { SessionKey } from "../lib/sessionKey";
+
+/** Projects, per-conversation turns and the paged facsimile (W3/W5). One
+ *  module store; the per-session event stores (registry.ts) stay as they are. */
+
+export interface FacsimileState {
+  records: FacsimileRecord[];
+  uuids: Set<string>;
+  nextCursor: string | null;
+  total: number | null;
+  loading: boolean;
+  error: string | null;
+  done: boolean;
+}
+
+interface NavState {
+  projects: ProjectInfo[];
+  turns: Map<SessionKey, TurnInfo[]>;
+  facsimile: Map<SessionKey, FacsimileState>;
+}
+
+export const navStore = createStore<NavState>(() => ({ projects: [], turns: new Map(), facsimile: new Map() }));
+
+export function useNav<T>(selector: (s: NavState) => T): T {
+  return useStore(navStore, selector);
+}
+
+const EMPTY_FAX: FacsimileState = { records: [], uuids: new Set(), nextCursor: null, total: null, loading: false, error: null, done: false };
+
+function setFax(key: SessionKey, patch: Partial<FacsimileState>): void {
+  const facsimile = new Map(navStore.getState().facsimile);
+  facsimile.set(key, { ...(facsimile.get(key) ?? EMPTY_FAX), ...patch });
+  navStore.setState({ facsimile });
+}
+
+export function faxOf(key: SessionKey): FacsimileState {
+  return navStore.getState().facsimile.get(key) ?? EMPTY_FAX;
+}
+
+export async function loadProjects(): Promise<void> {
+  try {
+    navStore.setState({ projects: await fetchProjects() });
+  } catch {
+    /* older server without /api/projects: the tree falls back to cwd names */
+  }
+}
+
+export async function loadTurns(key: SessionKey): Promise<void> {
+  try {
+    const list = await fetchTurns(key);
+    const turns = new Map(navStore.getState().turns);
+    turns.set(key, list);
+    navStore.setState({ turns });
+  } catch {
+    /* no turn index yet: the conversation simply shows no children */
+  }
+}
+
+/** Appends records, skipping uuids already held (live SSE appends and the
+ *  paged backlog can overlap). */
+export function appendRecords(key: SessionKey, incoming: FacsimileRecord[]): void {
+  const cur = faxOf(key);
+  const fresh = incoming.filter((r) => !cur.uuids.has(r.uuid));
+  if (fresh.length === 0) return;
+  const uuids = new Set(cur.uuids);
+  for (const r of fresh) uuids.add(r.uuid);
+  setFax(key, { records: [...cur.records, ...fresh], uuids });
+}
+
+const PAGE_LIMIT = 500;
+
+/** Live SSE appends wait here until the paged backlog is complete, so they
+ *  never land ahead of older pages. */
+const pendingLive = new Map<SessionKey, FacsimileRecord[]>();
+
+export function appendLive(key: SessionKey, records: FacsimileRecord[]): void {
+  if (faxOf(key).done) appendRecords(key, records);
+  else pendingLive.set(key, [...(pendingLive.get(key) ?? []), ...records]);
+}
+
+const loadingAll = new Set<SessionKey>();
+
+/** Pages the whole conversation in, one page at a time, then flushes any
+ *  buffered live appends. Safe to call repeatedly. */
+export async function ensureFacsimile(key: SessionKey): Promise<void> {
+  if (loadingAll.has(key)) return;
+  loadingAll.add(key);
+  try {
+    while (!faxOf(key).done && !faxOf(key).error) await loadNextFacsimilePage(key);
+    const buffered = pendingLive.get(key);
+    if (buffered && faxOf(key).done) {
+      pendingLive.delete(key);
+      appendRecords(key, buffered);
+    }
+  } finally {
+    loadingAll.delete(key);
+  }
+}
+
+/** Loads the next page; call repeatedly until `done`. No cap: the whole
+ *  conversation is kept (virtualized rendering keeps it cheap). */
+export async function loadNextFacsimilePage(key: SessionKey): Promise<void> {
+  const cur = faxOf(key);
+  if (cur.loading || cur.done) return;
+  setFax(key, { loading: true, error: null });
+  try {
+    const page = await fetchFacsimilePage(key, cur.nextCursor, PAGE_LIMIT);
+    appendRecords(key, page.records);
+    setFax(key, { loading: false, nextCursor: page.nextCursor, total: page.total, done: page.nextCursor === null });
+  } catch (e) {
+    setFax(key, { loading: false, error: e instanceof Error ? e.message : String(e) });
+  }
+}
