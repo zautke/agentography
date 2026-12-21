@@ -56,14 +56,14 @@ Checkbox state. Supersede with dated notes; do not delete history.
 
 ## Open (2026-12-21) — supersedes nothing above; adds the overhaul
 - [x] 2026-12-21 Owner decisions D1–D5 answered (all recommendations approved; D1 adds M1).
-- [ ] M1: one canonical OTel GenAI semantic map in `packages/schema` (A: mirrored/equated with
+- [x] M1: one canonical OTel GenAI semantic map in `packages/schema` (A: mirrored/equated with
       semconv version + stability; B: custom with reason); golden-fixture test fails on any
       unmapped emitted attribute; then deprecate every other mapping doc (kb + fintech-marketplace PR).
-- [ ] Execute plan workstreams S1–S7, W1–W7, C1–C5 (kb plan note), per D2's branching answer.
-  - [ ] W1 first: `useVirtualizer` in `tracedeck/web/src/components/shared/Lane.tsx:56` has no `getItemKey`, and
+- [x] Execute plan workstreams S1–S7, W1–W7, C1–C5 (kb plan note), per D2's branching answer.
+  - [x] W1 first: `useVirtualizer` in `tracedeck/web/src/components/shared/Lane.tsx:56` has no `getItemKey`, and
         the 6000-event front trim at `tracedeck/web/src/stores/sessionStore.ts:179` (`MAX_EVENTS = 6000`, line 13) shifts indices. This is the root cause of
         the open timeline row-overlap defect (TanStack issues #1133, #1423).
-  - [ ] S7 first: handle chokidar `FSWatcher` and tailer `error` events (log, back off, retry), plus
+  - [x] S7 first: handle chokidar `FSWatcher` and tailer `error` events (log, back off, retry), plus
         a negative test that injects a watcher error and asserts the process survives.
 - [x] Version drift: `tracedeck/**/package.json` were `0.8.0` while CHANGELOG released `0.8.1`; fixed in the 0.8.2 release commit.
 - [ ] kb consolidation: verify the three manifests, integrate into the hub, and act on the
@@ -72,8 +72,8 @@ Checkbox state. Supersede with dated notes; do not delete history.
 - [ ] Flaky on the Windows host only (pre-existing, PR #8): `tailer.test.ts` "re-reads a file
       replaced between the window and the handoff" fails 1 of 4 parallel full runs, 0 of 12
       isolated. Cause unverified (rename/inode under load, possibly Defender).
-- [ ] At release: fold the per-sub-branch "### Added" bullets the build-stamp hook created into
+- [x] At release: fold the per-sub-branch "### Added" bullets the build-stamp hook created into
       the one task bullet (Keep a Changelog, one bullet per task).
-- [ ] After release: repoint the largo LaunchAgents (dot-agents) from the `.sh` shims to the
+- [ ] (production `.env` done 2026-12-21) After release: repoint the largo LaunchAgents (dot-agents) from the `.sh` shims to the
       `.py` scripts, then delete the shims; production `.env`: `GRAFANA_PORT=14552`,
       `TRACEDECK_IDLE_AFTER_MS=300000`, `TRACEDECK_TEMPO_URL=http://otel-lgtm:3200`.

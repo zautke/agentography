@@ -45,6 +45,7 @@
   - 159 · [c6349f9](https://github.com/zautke/agentography/commit/c6349f9d37e42ddfac1d953ccb5c7ba8be1363cc) fix(web): accept unindexed sessions; no false disconnected on cold load
   - 160 · [7a8b755](https://github.com/zautke/agentography/commit/7a8b755f2b26b8e4c6f9a3725f0e202bac8c35a7) fix(tracedeck): idle for eventless sessions, server agent counts, keys after a tree click
   - 161 · [1d4bbe8](https://github.com/zautke/agentography/commit/1d4bbe86532e913cf890e12718836e4d24261a1e) fix(web): turns still paging in are not counted as new
+  - 162 · [d8327fc](https://github.com/zautke/agentography/commit/d8327fcdb32ecab9ed0239806ce8aeded3ef2b66) docs(changelog): one task bullet for the overhaul
 
 ## [0.8.2] - 2026-12-20
 

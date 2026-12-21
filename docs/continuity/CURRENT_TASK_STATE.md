@@ -2,6 +2,18 @@
 
 Rewritten in place. A tabula-rasa agent starts here.
 
+## As of 2026-12-21T22:30Z — 0.8.3 cut on the task branch, live in production, awaiting Codex on PR #10
+
+- All four sub-branch PRs are merged into `feat/tracedeck-consolidation-ui-overhaul`: #12
+  consolidation, #11 M1, #13 server, #14 web (each reviewed by Codex). R1–R4 are built.
+- Production (adagio, `tracedeck/`) runs the task branch. App `http://adagio.local:14551`,
+  Grafana moved to `http://adagio.local:14552`. The production `.env` has `GRAFANA_PORT=14552`,
+  `TRACEDECK_IDLE_AFTER_MS`, `TRACEDECK_TEMPO_URL`. Rollback: image
+  `tracedeck-app:rollback-0.8.2` + `~/.agentography/env-backups/tracedeck.env.20261221-pre-overhaul`.
+- Live Chrome run done on adagio; defects found there were fixed (see the kb run ledger).
+- Left: Codex review of #10, merge, tag, the four release surfaces, housecleaning, then the
+  post-release items in TASKS (largo LaunchAgents, D3 parity check, fintech-marketplace PR #2).
+- Everything below this section is the history of how it got here.
 ## As of 2026-12-21T10:00Z (repo agent took ownership from the lead session at ~09:25Z)
 
 ### Mandate (owner, 2026-12-21)
