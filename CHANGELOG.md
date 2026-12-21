@@ -2,14 +2,6 @@
 
 ## [Unreleased]
 
-### Added
-
-- tracedeck consolidation ui overhaul (`feat/tracedeck-consolidation-ui-overhaul`)
-  - 165 · [149a554](https://github.com/zautke/agentography/commit/149a55411a11b4326c037f7087dac0658c3f91a6) fix(server): serve the web UI from memory; per-agent turns; cursors notice rewritten files
-  - 166 · [ed64b59](https://github.com/zautke/agentography/commit/ed64b59ce8b9df8ccb9dc44476d014c72edc2fdb) fix(server): restart a transcript index whose scan failed midway (Codex P2)
-  - 167 · [c3e6625](https://github.com/zautke/agentography/commit/c3e6625c327b90af1ede983bd85a10cb0ae8b930) fix(tracedeck): malformed content entries cannot block a conversation (Codex P2)
-  - 168 · [6c23f79](https://github.com/zautke/agentography/commit/6c23f79e6dba1d32821c1f5a868c60dc906e6af2) fix(tracedeck): whole-snapshot dedupe; catch up when the stream reopens mid-load (Codex P2)
-
 ## [0.8.3] - 2026-12-21
 
 ### Changed
@@ -62,6 +54,11 @@
   - 129 · [efc2e92](https://github.com/zautke/agentography/commit/efc2e9273270f16071815464040ed8436d758c13) docs(continuity): record the integration-check findings in TASKS
   - 157 · [84564b1](https://github.com/zautke/agentography/commit/84564b16a789dc7b73928fe504472af362c0ee93) fix(web): reselecting a cleared step scrolls to it (Codex P2)
   - 163 · [0f53c7e](https://github.com/zautke/agentography/commit/0f53c7edc60e66e6901e8d9099b52b8d7f9d1b3a) docs(continuity): overhaul deployed; workspace packages to 0.8.3
+  - 165 · [149a554](https://github.com/zautke/agentography/commit/149a55411a11b4326c037f7087dac0658c3f91a6) fix(server): serve the web UI from memory; per-agent turns; cursors notice rewritten files
+  - 166 · [ed64b59](https://github.com/zautke/agentography/commit/ed64b59ce8b9df8ccb9dc44476d014c72edc2fdb) fix(server): restart a transcript index whose scan failed midway (Codex P2)
+  - 167 · [c3e6625](https://github.com/zautke/agentography/commit/c3e6625c327b90af1ede983bd85a10cb0ae8b930) fix(tracedeck): malformed content entries cannot block a conversation (Codex P2)
+  - 168 · [6c23f79](https://github.com/zautke/agentography/commit/6c23f79e6dba1d32821c1f5a868c60dc906e6af2) fix(tracedeck): whole-snapshot dedupe; catch up when the stream reopens mid-load (Codex P2)
+  - 169 · [0e54127](https://github.com/zautke/agentography/commit/0e5412783f4109f87a8da47324cf586a679e6fc5) docs(continuity): 0.8.3 state and lessons
 
 ## [0.8.2] - 2026-12-20
 
