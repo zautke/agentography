@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Content capture ON end to end: the collector no longer strips OpenCode prompts and the agy hook exports prompts, tool arguments and results (owner decision 2026-12-11; companion of zautke/dot-agents#79) (`feat/otel-content-capture-on`)
+  - 106 · [dbfabf3](https://github.com/zautke/agentography/commit/dbfabf378601d17f41fab375cf8b0e146a561480) Merge remote-tracking branch 'origin/development' into feat/otel-content-capture-on
+
 ## [0.8.0] - 2026-12-11
 ### Fixed
 - **Opening a large session froze TraceDeck.** A cold open drained the session's whole `events.jsonl` synchronously, at ~40 ms per MB. Every client, the SSE heartbeats and `/healthz` stopped meanwhile: 140 s for a 3.55 GB session. An unscoped `/api/stream` was frozen for 227 s, and 393 of 1,176 `/healthz` probes failed.
