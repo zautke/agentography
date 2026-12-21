@@ -13,8 +13,8 @@ Operational runbook for the `tracecap` system (see `docs/trace-capture.md` for t
 design and `tracecap/tracecap/` for the code). tracecap is a hook-driven,
 **never-blocking** observer that streams a verbatim record of every Claude Code session —
 model thinking, all tool I/O, and per-sub-agent deliberation — to an append-only JSONL
-sink outside the repo, plus an optional external event-stream mirror (Plane 2) and OTel
-push (Plane 3).
+sink outside the repo, plus an optional OTel push (Plane 3). Plane 2, the external
+event-stream mirror (`eventstream.py`), was deleted in the 2026-12 consolidation (owner decision D4).
 
 > **Prime directive:** tracecap is a pure observer. Any failure ends in `exit 0` with no
 > stdout — it can never block a tool, deny a prompt, or stop the agent. Deploy, debug, and
@@ -222,8 +222,6 @@ $TRACE_DIR/<session-id>/
 │                                #   Live hook firings (source="hook") + verbatim transcript/sidechain
 │                                #   lines lifted by the tailer (source="tail") + internal markers
 │                                #   (source="tracecap"). Append-only, flock-guarded.
-├── eventstream.jsonl            # Plane 2 (only if eventstream.py is run): verbatim upstream
-│                                #   Session Event Stream events ({"phase":"history|live","event":{...}}).
 ├── raw/                         # SessionEnd verbatim copies of the on-disk session surface.
 │   ├── transcript.jsonl         #   main-agent transcript (reasoning + tool I/O), byte-for-byte.
 │   ├── subagents/               #   each sub-agent's full sidechain (agent-<id>.jsonl) + *.meta.json.
@@ -290,28 +288,7 @@ jq -r '.files[] | select(.status=="ok") | "\(.sha256)  \(.sink)"' manifest.json 
   | (cd <session-id> && sha256sum -c -)
 ```
 
-### 2.4 Enabling Plane 2 (Session Event Stream — `eventstream.py`)
-
-Plane 2 is a **standalone** subscriber (not in the hook path). It mirrors the upstream Managed-Agents session feed to `eventstream.jsonl`, seeding a dedup set from the history endpoint then live-tailing SSE.
-
-```bash
-export ANTHROPIC_API_KEY=sk-...
-export TRACE_SESSION_ID=<session-id>          # or CLAUDE_CODE_SESSION_ID / CLAUDE_CODE_REMOTE_SESSION_ID
-# optional overrides:
-export ANTHROPIC_BASE_URL=https://api.anthropic.com          # default
-export ANTHROPIC_BETA=managed-agents-2026-04-01              # default
-export TRACE_DIR=~/.claude/traces                            # default
-
-python3 tracecap/tracecap/eventstream.py
-# → $TRACE_DIR/<session-id>/eventstream.jsonl
-```
-
-Operational notes:
-- **No-ops cleanly** (exits 0 with a stderr message) if `ANTHROPIC_API_KEY` or a session id is missing — safe to invoke unconditionally from wrappers.
-- Requires a **Managed-Agents session** (the `/v1/sessions/{id}/events` endpoints); it does not carry verbatim thinking/sidechains (that is Plane 1's job).
-- It sets the sink dir to `0700` itself, even if it wins the race to create it before Plane 1.
-
-### 2.5 Enabling Plane 3 (OpenTelemetry push)
+### 2.4 Enabling Plane 3 (OpenTelemetry push)
 
 Plane 3 is **off by default and global** — enabling it turns on the harness's own telemetry for all sessions, not just capture. It does **not** write to our sink; it pushes verbatim prompts/responses/tool-IO/costs to your OTLP collector. Add to `~/.claude/settings.json`'s `env` block (or export):
 
@@ -375,7 +352,7 @@ TRACE_DIR="${TRACE_DIR:-$HOME/.claude/traces}"
 **Step 1 — run the suite (30 checks).** The runner is stdlib-only (no deps) and runs entirely against a temp `TRACE_DIR`/`CLAUDE_HOME`, so it is safe to run on the live host:
 
 ```bash
-bash tracecap/tracecap/tests/run_tests.sh; echo "exit=$?"
+uv run tracecap/run_tests.py; echo "exit=$?"
 ```
 
 Expected: a `[PASS]` line per check across the seven test groups (envelope verbatim, tailer partial-line + resume, subagent discovery, 20-way concurrency, rewrite detection, sweep + manifest sha256, non-block), ending with:
@@ -539,7 +516,7 @@ Set `SID` and run. All-green means the deploy is sound and the session captured 
 SID="<session_id>"; TRACE_DIR="${TRACE_DIR:-$HOME/.claude/traces}"; SINK="$TRACE_DIR/$SID"
 
 # 1. Suite passes (30 checks)
-bash tracecap/tracecap/tests/run_tests.sh | tail -1        # -> ALL PASSED
+uv run tracecap/run_tests.py | tail -1        # -> 6/6 suites passed
 
 # 2. Stream exists and has both sources
 grep -c '"source":"hook"' "$SINK/events.jsonl"                          # -> > 0
@@ -569,11 +546,11 @@ Green = suite `ALL PASSED`; both source counts non-zero; no `seq` gaps; `manifes
 
 ## 4. Troubleshooting & Incident Response
 
-tracecap is a pure, never-blocking observer. Every fix below maps to real code in `trace_entry.py`, `tracecap/writer.py`, `tracecap/tailer.py`, `tracecap/poacher.py`, `tracecap/config.py`, and `tracecap/eventstream.py`. The golden rule that shapes all of this: **any tracecap failure results in `exit 0` and no stdout — the agent is never blocked, so a broken trace never breaks a session.** Debug it out-of-band; do not "fix" it by making the hook raise.
+tracecap is a pure, never-blocking observer. Every fix below maps to real code in `trace_entry.py`, `tracecap/writer.py`, `tracecap/tailer.py`, `tracecap/poacher.py`, `tracecap/config.py`. The golden rule that shapes all of this: **any tracecap failure results in `exit 0` and no stdout — the agent is never blocked, so a broken trace never breaks a session.** Debug it out-of-band; do not "fix" it by making the hook raise.
 
 ### 4.1 Symptom → Cause → Diagnosis → Fix
 
-Assume `TRACE_DIR` defaults to `~/.claude/traces/<session-id>/` unless overridden. Sink files: `events.jsonl` (normalized stream), `.offsets.json`, `.lock`, `events.spill.<pid>.jsonl`, `raw/`, `manifest.json`, `eventstream.jsonl` (Plane 2).
+Assume `TRACE_DIR` defaults to `~/.claude/traces/<session-id>/` unless overridden. Sink files: `events.jsonl` (normalized stream), `.offsets.json`, `.lock`, `events.spill.<pid>.jsonl`, `raw/`, `manifest.json`.
 
 | # | Symptom | Likely cause | Diagnosis | Fix |
 |---|---------|--------------|-----------|-----|
@@ -582,11 +559,10 @@ Assume `TRACE_DIR` defaults to `~/.claude/traces/<session-id>/` unless overridde
 | c | **Only `source:"hook"` lines, no `source:"tail"` lines** | Tailing only runs for `TAIL_EVENTS`; if a session only fired `SessionStart`/`PreToolUse`, no tail is expected. Otherwise: transcript path not discovered, or every pull saw only a partial (un-terminated) line | `jq -r .event events.jsonl \| sort -u` — is a tail-triggering event present (`UserPromptSubmit`, `PostToolUse`, `Stop`, `SubagentStop`, `PreCompact`, `SessionEnd`)? Inspect `.offsets.json` `sources` — empty means `discover.tail_sources` found nothing. | Confirm the transcript exists under `~/.claude/projects/`. If offsets show an offset but no lines, the tailer is correctly holding back a partial line (`last_nl == -1`) — it will ship on the next firing. No action; verify with a `Stop`/`SessionEnd`. |
 | d | **Sub-agent sidechains missing** | Sub-agent sidechain files hadn't appeared (or hadn't been flushed) at any tail firing; sub-agent produced no `SubagentStop`; or artifact dir not discovered | Look for `tail_source:"subagents/agent-*.jsonl"` in `events.jsonl` and `raw/subagents/` after sweep. Sidechains are glob-discovered on every pull. | Ensure `SubagentStop` is registered (it's a `TAIL_EVENT`). The `SessionEnd` sweep is the backstop — it copies `subagents/` + `*.meta.json` verbatim into `raw/` even if live tailing missed them. Check `manifest.json` `counts.subagents`. |
 | e | **Many `events.spill.<pid>.jsonl` files** | Lock contention: `Sink.lock` is `LOCK_EX \| LOCK_NB` with a bounded retry (50 × 10ms ≈ 0.5s). When it can't acquire in time, the line is written via `append_spill` instead of hanging | `ls events.spill.*.jsonl`. Many files = heavy concurrent hook firing (parent + many sub-agents) or a stale lock holder. Check for a wedged process holding `.lock`. | Normal under high concurrency and self-healing: `poacher.sweep` calls `sink.merge_spills()` at `SessionEnd`, folding spills back into `events.jsonl` and unlinking them. For a live/interrupted session, merge manually (see §4.3). If chronic, a process is holding the lock — investigate that PID; do **not** raise the retry to unbounded (would risk blocking). |
-| f | **Sink dir world-readable (not 0700)** | Dir created before `os.chmod(..., 0o700)` ran, or a restrictive/odd umask, or Plane 2 created the dir first | `stat -c '%a' ~/.claude/traces/<id>` — expect `700`. | `chmod -R 700 ~/.claude/traces/<id>`. Both planes chmod 0700 on write (`Sink.ensure`, and `eventstream._append` chmods the parent), so this is self-correcting on the next write, but the sink holds **unredacted** content — tighten immediately and treat §4.4 as applicable if it was exposed. |
+| f | **Sink dir world-readable (not 0700)** | Dir created before `os.chmod(..., 0o700)` ran, or a restrictive/odd umask, | `stat -c '%a' ~/.claude/traces/<id>` — expect `700`. | `chmod -R 700 ~/.claude/traces/<id>`. `Sink.ensure` chmods 0700 on write, so this is self-correcting on the next write, but the sink holds **unredacted** content — tighten immediately and treat §4.4 as applicable if it was exposed. |
 | g | **Disk filling / huge `raw/shell-snapshots/` or `backups/`** | Verbatim sweep copies large snapshot/backup files; `TRACE_SNAPSHOT_MAX_BYTES` (default 5 MiB) caps only files marked `capped=True` (shell-snapshots, backups) — transcript/subagents/tool-results are **never** size-capped | Inspect `raw/` sizes and `manifest.json` `files[]` for `"status":"skipped_too_large"`. | Lower `TRACE_SNAPSHOT_MAX_BYTES`, or set `TRACE_POACH_SNAPSHOTS=0` to drop `shell-snapshots/` from the plan entirely. Prune old session sinks under `TRACE_DIR`. Note: core transcript/tool-result copies are intentionally uncapped (they are the system of record). |
 | h | **`manifest.json` missing at session end** | Teardown race: the container was killed before `poacher.sweep` finished writing `manifest.json` (it's written last, atomically via `os.replace`, as the completion sentinel) | Absence of `manifest.json` = sweep did not complete. Check for `manifest.json.tmp` leftover and inspect `raw/` for a partial, value-ordered copy (transcript first). | `events.jsonl` + whatever landed in `raw/` are still valid and usable. If the session process is gone, no re-run is possible; the value-ordered plan means the most important artifacts (transcript, subagents, tool-results) were copied first. For a merged event count, run `merge_spills` manually (§4.3). |
 | i | **`trace.rewrite_detected` markers flooding `events.jsonl`** | Tailer sees inode change or `size < offset` on a source and resets offset to 0 (`_pull_source`). Legit on compaction; a *flood* means the transcript is being repeatedly rotated/rewritten, or `.offsets.json` inode is going stale (e.g. container restart → new inode) | Grep `event=="trace.rewrite_detected"` and read `raw.old`/`raw.new` inode+size. Repeated inode churn = filesystem rotating the file; repeated `size<offset` = truncation loop. | Usually benign (already-shipped lines are kept; only the marker is noisy). If a container restart caused a one-time inode mismatch, expect exactly one marker + re-ship — fine. If it's a genuine rewrite loop, investigate why the harness transcript is being truncated repeatedly; consider deduping downstream by `raw.uuid`. |
-| j | **Plane 2 `eventstream.jsonl` written nothing** | `eventstream.main` no-ops (prints to stderr, `return 0`) when `ANTHROPIC_API_KEY` is unset or no session id resolvable; or the session isn't a Managed-Agents session; or the SSE stream errored | Run it manually and read stderr: `[eventstream] ANTHROPIC_API_KEY not set…`, `no session id…`, or `history seed skipped: …` / `stream ended: …`. | Export `ANTHROPIC_API_KEY` and `TRACE_SESSION_ID` (or `CLAUDE_CODE_SESSION_ID`/`CLAUDE_CODE_REMOTE_SESSION_ID`). Confirm `ANTHROPIC_BASE_URL`/`ANTHROPIC_BETA`. Plane 2 is standalone and best-effort — Plane 1 (files) remains the system of record for verbatim thinking/sidechains, which Plane 2 does **not** carry anyway. |
 | k | **Secrets captured verbatim in the sink** | **By design.** Defaults are true verbatim: `TRACE_REDACT=0`, `TRACE_MAX_PAYLOAD=0` (unlimited). `raw` holds the complete unmodified payload; the sweep copies files byte-for-byte | Any secret present in a prompt, tool I/O, env dump, or shell snapshot will be in `events.jsonl`/`raw/` verbatim. | This is expected, not a bug. Mitigations: the sink is 0700, outside the repo, and `traces/` is git-ignored. Going forward set `TRACE_REDACT=1`. For an incident, follow §4.4. |
 
 ### 4.2 Emergency procedures
@@ -631,7 +607,7 @@ print("merged", s.merge_spills(), "lines")          # folds spills into events.j
 The sink is **outside the repo**, mode **0700**, and `traces/` is **git-ignored**, so secrets in a sink are not committed and not world-readable by default — but they are stored **unredacted verbatim**. If a real secret landed:
 
 1. **Contain.** `TRACE_ENABLE=0` to stop further capture; `chmod 700` (or tighter) the sink if 0700 was ever lost (symptom f).
-2. **Confirm scope.** The secret can appear in `events.jsonl` (`raw` fields), `raw/` verbatim copies (transcript, tool-results, shell-snapshots, session-env, backups), and — if Plane 2 ran — `eventstream.jsonl`.
+2. **Confirm scope.** The secret can appear in `events.jsonl` (`raw` fields), `raw/` verbatim copies (transcript, tool-results, shell-snapshots, session-env, backups), .
 3. **Purge.** Delete the affected session sink(s): `rm -rf ~/.claude/traces/<session-id>`. Because `traces/` is git-ignored and outside the worktree, there is normally no git history to scrub — but verify with `git log --all -- <path>` that nothing was ever force-added. If a future shipper had already pushed the sink to a bucket, rotate the exposed credential and purge the remote object too.
 4. **Rotate** the exposed secret regardless of purge — assume compromise.
 5. **Prevent recurrence.** Set `TRACE_REDACT=1` going forward (redacts obvious secrets in `raw`; off by default because defaults target true verbatim). Consider `TRACE_MAX_PAYLOAD=<bytes>` to cap large strings and `TRACE_POACH_SNAPSHOTS=0` to exclude shell snapshots (a common secret source). None of these are retroactive — they only affect future captures.
@@ -651,7 +627,7 @@ Prefer `TRACE_ENABLE=0` (§4.2) for a reversible, session-safe disable; remove t
 
 - **`events.jsonl` tail** — the live normalized stream. `tail`/`jq` it for the last `source:"hook"` and `source:"tail"` lines and any `source:"tracecap"` markers (`trace.rewrite_detected`).
 - **`manifest.json` → `errors[]`** — the sweep records every per-file copy failure here (`{"src","error"}`) instead of failing; this is the first place to see what the sweep couldn't capture. Also check `counts` (`events`, `subagents`, `tool_results`) and `files[]` statuses (`ok` / `skipped_too_large`).
-- **stderr** — Plane 2 (`eventstream.py`) reports everything to stderr (`[eventstream] …`); the standalone wrapper catches fatals and still exits 0. Plane 1 is deliberately silent on stderr (it must not pollute hook output), so for Plane-1 debugging drive `trace_entry.py` manually with a payload on stdin and inspect the resulting sink.
+- **stderr** — Plane 1 is deliberately silent on stderr (it must not pollute hook output), so for Plane-1 debugging drive `trace_entry.py` manually with a payload on stdin and inspect the resulting sink.
 
 
 ---
@@ -659,4 +635,4 @@ Prefer `TRACE_ENABLE=0` (§4.2) for a reversible, session-safe disable; remove t
 _This runbook is generated from and kept in sync with the `tracecap` source. When the
 code changes, regenerate or update the affected section. Cross-references: design →
 `docs/trace-capture.md`; code → `tracecap/tracecap/`; tests →
-`tracecap/tracecap/tests/run_tests.sh`._
+`tracecap/run_tests.py`._
