@@ -212,6 +212,16 @@ describe("facsimile sources (Codex P2, PR #13)", () => {
     expect((await page("switch", live.body.nextCursor as string)).status).toBe(409);
   });
 
+  it("NEG: malformed content entries fail neither the page nor the turn index (Codex P2, PR #10)", async () => {
+    const bad = (uuid: string, content: unknown) => ({ type: "user", uuid, message: { role: "user", content }, timestamp: new Date(T0).toISOString() });
+    const rows = [bad("b1", [null]), bad("b2", [7, "x"]), bad("b3", [null, { type: "text", text: "real prompt" }])];
+    appendFileSync(path.join(dir("switch"), "events.jsonl"), rows.map((r, i) => tail(r, 5 + i, T0 + 5000)).join(""));
+    const page = await get<FacsimilePage>("/api/sessions/switch/facsimile");
+    expect([page.status, page.body.records.map((r) => r.uuid)]).toEqual([200, ["u1", "a1", "u2", "a2", "b1", "b2", "b3"]]);
+    const turns = await get<{ turns: TurnInfo[] }>("/api/sessions/switch/turns");
+    expect([turns.status, turns.body.turns.at(-1)?.prompt]).toEqual([200, "real prompt"]);
+  });
+
   it("stamps the first live record after a load with the turn the replay ended in (Codex P2, PR #13)", async () => {
     await registry.fullHistory("tracecap", "switch"); // replays p1, p2 without emitting
     const seen: { uuid: string | null; turnId: string | null }[] = [];

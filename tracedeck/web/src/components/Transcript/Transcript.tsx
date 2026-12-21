@@ -183,7 +183,7 @@ export function Transcript({
       </div>
       <div ref={parentRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto" aria-label="Transcript">
         {blocks.length === 0 && !fax?.loading && (
-          <div className="p-6 text-center text-[13px] text-[var(--color-text-tertiary)]">{fax?.error ? "Transcript unavailable." : "No transcript records yet."}</div>
+          <div className="p-6 text-center text-[13px] text-[var(--color-text-tertiary)]">{fax?.error ? "Transcript unavailable." : "No transcript was captured for this conversation. Its hook events, if any, are in Lanes."}</div>
         )}
         <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: "100%" }}>
           {virtualizer.getVirtualItems().map((v) => {

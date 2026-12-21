@@ -91,7 +91,7 @@ function tailSource(file: string, after?: { ms: number; seen: Set<string> }): Tr
 const SNAPSHOT_OVERLAP_LINES = 2000;
 
 /** uuids of a snapshot file's last lines, cached by file version: every page
- *  read resolves its sources again, and a snapshot never changes in place. */
+ *  read resolves its sources again. */
 const overlapCache = new Map<string, string[]>();
 const OVERLAP_CACHE_MAX = 1000;
 
@@ -165,6 +165,12 @@ export async function transcriptSources(sink: Sink, dir: string): Promise<Transc
   }
   return sources;
 }
+/** A message's content blocks; entries that are not objects are dropped, so
+ *  one malformed record cannot fail the page or index that contains it. */
+function contentBlocks(content: unknown[]): { type?: unknown; text?: unknown }[] {
+  return content.filter((c): c is { type?: unknown; text?: unknown } => typeof c === "object" && c !== null);
+}
+
 /** A real user prompt opens a turn: not meta, not a sidechain, not a compact
  *  summary, and text rather than a tool_result. */
 export function isPrompt(raw: Record<string, unknown>): boolean {
@@ -172,7 +178,7 @@ export function isPrompt(raw: Record<string, unknown>): boolean {
   const content = (raw.message as Record<string, unknown> | undefined)?.content;
   if (typeof content === "string") return true;
   if (!Array.isArray(content)) return false;
-  const items = content as { type?: unknown }[];
+  const items = contentBlocks(content);
   return items.some((c) => c.type === "text") && !items.some((c) => c.type === "tool_result");
 }
 
@@ -180,7 +186,7 @@ export function promptText(raw: Record<string, unknown>): string {
   const content = (raw.message as Record<string, unknown> | undefined)?.content;
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
-  return (content as { type?: unknown; text?: unknown }[])
+  return contentBlocks(content)
     .filter((c) => c.type === "text" && typeof c.text === "string")
     .map((c) => c.text as string)
     .join("\n");

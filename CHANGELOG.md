@@ -6,6 +6,7 @@
 
 - tracedeck consolidation ui overhaul (`feat/tracedeck-consolidation-ui-overhaul`)
   - 165 · [149a554](https://github.com/zautke/agentography/commit/149a55411a11b4326c037f7087dac0658c3f91a6) fix(server): serve the web UI from memory; per-agent turns; cursors notice rewritten files
+  - 166 · [ed64b59](https://github.com/zautke/agentography/commit/ed64b59ce8b9df8ccb9dc44476d014c72edc2fdb) fix(server): restart a transcript index whose scan failed midway (Codex P2)
 
 ## [0.8.3] - 2026-12-21
 
