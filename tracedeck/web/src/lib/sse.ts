@@ -3,7 +3,7 @@ import { sessionListStore } from "../stores/sessionListStore";
 import { getOrCreateSessionStore } from "../stores/registry";
 import { makeSessionKey } from "./sessionKey";
 import { coerceRecord } from "./api";
-import { appendLive } from "../stores/navStore";
+import { appendLive, reconcileFacsimile } from "../stores/navStore";
 
 export interface SseHandle {
   close: () => void;
@@ -27,6 +27,9 @@ export function connectSse(onFatalError: () => void, since?: string, session?: s
   if (session) params.set("session", session);
   const url = params.size ? `/api/stream?${params}` : "/api/stream";
   const es = new EventSource(url);
+
+  // Fires on the first connect and on every automatic reconnect.
+  if (session) es.addEventListener("open", () => reconcileFacsimile(session));
 
   es.addEventListener("session-list", (e) => {
     const msgEvent = e as MessageEvent<string>;

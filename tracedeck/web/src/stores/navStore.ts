@@ -132,6 +132,25 @@ export async function ensureFacsimile(key: SessionKey): Promise<void> {
   }
 }
 
+/** Where the last loaded page began: its cursor, and how many records came
+ *  before it. */
+const lastPage = new Map<SessionKey, { cursor: string | null; before: number }>();
+/** Sessions whose next page replaces everything from `lastPage` on. */
+const rewinding = new Set<SessionKey>();
+
+/** Catches a finished conversation up after its stream (re)opens. The stream
+ *  sends only live records, so whatever landed while it was closed must come
+ *  from REST: re-read from the last page on. While a backlog is still loading
+ *  there is nothing to do, its final page reads to the current end. */
+export function reconcileFacsimile(key: SessionKey): void {
+  const last = lastPage.get(key);
+  if (!faxOf(key).done || !last) return;
+  rewinding.add(key);
+  setFax(key, { done: false, nextCursor: last.cursor });
+  refreshTurns(key);
+  void ensureFacsimile(key);
+}
+
 /** Loads the next page; call repeatedly until `done`. No cap: the whole
  *  conversation is kept (virtualized rendering keeps it cheap). */
 export async function loadNextFacsimilePage(key: SessionKey): Promise<void> {
@@ -146,7 +165,12 @@ export async function loadNextFacsimilePage(key: SessionKey): Promise<void> {
       // uuids, so the selected step survives the swap.
       restarting.delete(key);
       setFax(key, { records: [], uuids: new Set() });
+    } else if (rewinding.has(key)) {
+      const records = faxOf(key).records.slice(0, lastPage.get(key)?.before ?? 0);
+      setFax(key, { records, uuids: new Set(records.map((r) => r.uuid)) });
     }
+    rewinding.delete(key);
+    lastPage.set(key, { cursor: cur.nextCursor, before: faxOf(key).records.length });
     appendRecords(key, page.records);
     const done = page.nextCursor === null;
     setFax(key, { loading: false, nextCursor: page.nextCursor, total: page.total, done });

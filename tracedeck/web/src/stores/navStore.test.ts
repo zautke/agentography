@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TURNS_REFRESH_MS, appendLive, ensureFacsimile, faxOf, navStore } from "./navStore";
+import { TURNS_REFRESH_MS, appendLive, ensureFacsimile, faxOf, navStore, reconcileFacsimile } from "./navStore";
 
 const rec = (uuid: string) => ({ uuid, type: "assistant", turnId: "t1", raw: { type: "assistant", message: { content: [] } } });
 
@@ -109,5 +109,59 @@ describe("live turn index (Codex P2, PR #14)", () => {
     appendLive(key, [rec("r9")]);
     await vi.advanceTimersByTimeAsync(TURNS_REFRESH_MS);
     expect(navStore.getState().turns.get(key)).toHaveLength(3);
+  });
+});
+describe("reconcile when the stream reopens (Codex P2, PR #14)", () => {
+  const uuids = (key: string) => faxOf(key).records.map((r) => r.uuid);
+  /** Two pages: a,b then whatever the file holds past them. */
+  function serve(tail: () => string[]) {
+    const mock = vi.fn((url: string) => {
+      const u = new URL(url, "http://x");
+      if (u.pathname.endsWith("/turns")) return Promise.resolve(json({ turns: [] }));
+      return Promise.resolve(
+        u.searchParams.get("cursor") === null
+          ? json({ records: [rec("a"), rec("b")], nextCursor: "p2", total: null })
+          : json({ records: tail().map(rec), nextCursor: null, total: null }),
+      );
+    });
+    vi.stubGlobal("fetch", mock);
+    return mock;
+  }
+
+  it("fetches records missed while the stream was closed, re-reading only the last page", async () => {
+    const key = "tracecap:reopen-1";
+    let file = ["c"];
+    const mock = serve(() => file);
+    await ensureFacsimile(key);
+    appendLive(key, [rec("d")]);
+    expect(uuids(key)).toEqual(["a", "b", "c", "d"]);
+
+    file = ["c", "d", "missed", "e"];
+    mock.mockClear();
+    reconcileFacsimile(key);
+    appendLive(key, [rec("e"), rec("f")]); // live again while the re-read runs
+    expect(uuids(key)).toEqual(["a", "b", "c", "d"]); // never blanks
+    await vi.waitFor(() => expect(faxOf(key).done).toBe(true));
+    expect(uuids(key)).toEqual(["a", "b", "c", "d", "missed", "e", "f"]);
+    expect(mock.mock.calls.map(([u]) => new URL(u, "http://x").searchParams.get("cursor"))).toEqual(["p2"]);
+  });
+
+  it("NEGATIVE: a failed re-read keeps the loaded records, shows the error, and Retry completes it", async () => {
+    const key = "tracecap:reopen-2";
+    serve(() => ["c"]);
+    await ensureFacsimile(key);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("down")));
+    reconcileFacsimile(key);
+    await vi.waitFor(() => expect(faxOf(key).error).toBe("down"));
+    expect(uuids(key)).toEqual(["a", "b", "c"]);
+    serve(() => ["c", "missed"]);
+    await ensureFacsimile(key);
+    expect(uuids(key)).toEqual(["a", "b", "c", "missed"]);
+  });
+
+  it("does nothing before the first load has finished", () => {
+    const mock = serve(() => []);
+    reconcileFacsimile("tracecap:reopen-3");
+    expect(mock).not.toHaveBeenCalled();
   });
 });
