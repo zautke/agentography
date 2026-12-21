@@ -9,6 +9,7 @@
   - 115 · [1cb01af](https://github.com/zautke/agentography/commit/1cb01af30058fdcbec31b8a8faba24cdf4ffbe84) docs(continuity): record owner answers D1-D5 and workstream M1
   - 116 · [ca07510](https://github.com/zautke/agentography/commit/ca0751029127f372e2147eba65460a434e13ee1b) fix(server): handle watcher and tailer errors with backoff retry (S7)
   - 117 · [030ecb4](https://github.com/zautke/agentography/commit/030ecb41ec32ef60d3c403d810f9044d9c2c12ad) fix(web): stable virtualizer keys so trimmed lanes stop overlapping (W1)
+  - 128 · [b3c3c1c](https://github.com/zautke/agentography/commit/b3c3c1c47883783d7af6fdbdc33fd737f9202406) Merge pull request #11 from zautke/feat/tracedeck-consolidation-ui-overhaul--m1
 
 ### Added
 
@@ -34,6 +35,11 @@
   - 133 · [cd0aee8](https://github.com/zautke/agentography/commit/cd0aee8523962a8d01066ece0840399bb330dca4) test(server): give the watcher tests a timeout above their own poll budget
   - 134 · [835f4e5](https://github.com/zautke/agentography/commit/835f4e534f397ebd05258f9818255f5caf812c3e) fix(server): facsimile pages never wait for the transcript index (R3)
   - 135 · [c5f8a56](https://github.com/zautke/agentography/commit/c5f8a566f6f608756e4a492599b356c81b37091b) fix(server): subagent dedupe, idle announcements, turn state on replay (Codex P2)
+  - 136 · [d16d459](https://github.com/zautke/agentography/commit/d16d4594deee3db1723a7b3393cb83894a4fed3c) fix(server): carry a subagent's turn across its records and pages (Codex P2)
+- tracedeck consolidation ui overhaul  m1 (`feat/tracedeck-consolidation-ui-overhaul--m1`)
+  - 115 · [1cb01af](https://github.com/zautke/agentography/commit/1cb01af30058fdcbec31b8a8faba24cdf4ffbe84) docs(continuity): record owner answers D1-D5 and workstream M1
+  - 116 · [2be0fc2](https://github.com/zautke/agentography/commit/2be0fc2a3d688b4ac5ac24c58acf1b345877d4ed) feat(schema): canonical OTel GenAI semantic map
+  - 117 · [4fe4b40](https://github.com/zautke/agentography/commit/4fe4b40b032d08680202adae42b30fa680e7bf50) fix(schema): strict Prometheus suffixes and collector tool: span names
 
 ## [0.8.2] - 2026-12-20
 
