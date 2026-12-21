@@ -39,8 +39,18 @@ function str(v: unknown): string | null {
 
 /** Plain JSON transcript line (raw/ copies). */
 function directSource(file: string, main: boolean, agentId: string | null): TranscriptSource {
+  // The sweep copies over an existing snapshot in place, keeping its inode:
+  // size and mtime tell the versions apart.
+  let version = "missing";
+  try {
+    const s = statSync(file);
+    version = `${s.size}:${s.mtimeMs}`;
+  } catch {
+    // vanished between listing and stat
+  }
   return {
     path: file,
+    tag: version,
     mustContain: null,
     main,
     extract: (text) => {
@@ -209,6 +219,25 @@ export function nextTurnId(raw: Record<string, unknown>, current: string | null)
   return str(raw.promptId) ?? str(raw.uuid) ?? current;
 }
 
+/** Turn each subagent works for, most recently seen last. */
+export type AgentTurns = [agentId: string, turnId: string | null][];
+
+/** ponytail: a cursor carries this list in its URL, so only the most recently
+ *  active agents are kept; an older one falls back to the root's turn. */
+const MAX_AGENT_TURNS = 20;
+
+/** Turn of a subagent's record: the promptId its prompt carries, inherited by
+ *  its later records even after the root has moved on to another turn. An
+ *  agent first seen without one belongs to `fallback`. Updates `turns`. */
+export function agentTurnId(turns: AgentTurns, agentId: string, raw: Record<string, unknown>, fallback: string | null): string | null {
+  const i = turns.findIndex(([a]) => a === agentId);
+  const known = i < 0 ? undefined : turns.splice(i, 1)[0];
+  const turn = str(raw.promptId) ?? (known ? known[1] : fallback);
+  turns.push([agentId, turn]);
+  if (turns.length > MAX_AGENT_TURNS) turns.shift();
+  return turn;
+}
+
 /** Reads complete lines from `fromByte`, one chunk per event-loop turn, until
  *  EOF or `onLine` returns false. Returns the byte after the last line handed
  *  to `onLine` (where a resumed read starts). An oversized line is skipped. */
@@ -365,14 +394,13 @@ export async function buildIndex(prev: TranscriptIndex, sources: TranscriptSourc
 }
 
 /** Opaque facsimile cursor: source generation, source index, byte offset,
- *  main-transcript turn in force there, and the turn in force inside the
- *  current subagent file. */
+ *  main-transcript turn in force there, and each recent subagent's turn. */
 export interface Cursor {
   g: string;
   f: number;
   o: number;
   t: string | null;
-  s: string | null;
+  a: AgentTurns;
 }
 
 export function encodeCursor(c: Cursor): string {
@@ -386,10 +414,22 @@ export function decodeCursor(s: string): Cursor | null {
     if (typeof c.g !== "string") return null;
     if (!Number.isInteger(c.f) || (c.f as number) < 0 || !Number.isInteger(c.o) || (c.o as number) < 0) return null;
     if (c.t !== null && typeof c.t !== "string") return null;
-    if (c.s !== null && typeof c.s !== "string") return null;
-    return { g: c.g, f: c.f as number, o: c.o as number, t: c.t, s: c.s };
+    if (!Array.isArray(c.a) || !c.a.every((x) => Array.isArray(x) && typeof x[0] === "string" && (x[1] === null || typeof x[1] === "string"))) return null;
+    return { g: c.g, f: c.f as number, o: c.o as number, t: c.t, a: c.a };
   } catch {
     return null;
+  }
+}
+
+/** True when the file under a cursor is now shorter than its offset: it was
+ *  truncated or rewritten in place, and the offset means nothing there. */
+export function pastEnd(sources: TranscriptSource[], cursor: Cursor): boolean {
+  const src = sources[cursor.f];
+  if (!src || cursor.o === 0) return false;
+  try {
+    return statSync(src.path).size < cursor.o;
+  } catch {
+    return true;
   }
 }
 
@@ -402,25 +442,26 @@ export async function readFacsimilePage(
 ): Promise<{ records: FacsimileRecord[]; next: Cursor | null }> {
   const records: FacsimileRecord[] = [];
   const { g } = cursor;
-  let { f, o, t, s } = cursor;
+  const a: AgentTurns = [...cursor.a];
+  let { f, o, t } = cursor;
   while (f < sources.length) {
     const src = sources[f] as TranscriptSource;
-    // `t` is the main transcript's turn: subagent files leave it alone, so a
-    // main source after them continues it. `s` is the subagent file's own:
-    // only its prompt carries the promptId, its later records inherit it.
+    // `t` is the root's turn; subagent records leave it alone, so a main
+    // source after the subagent files continues it.
     o = await scanLines(src.path, o, (text) => {
       if (src.mustContain !== null && !text.includes(src.mustContain)) return true;
       const line = src.extract(text);
       if (!line) return true;
-      if (src.main && line.agentId === null) t = nextTurnId(line.raw, t);
-      if (!src.main) s = str(line.raw.promptId) ?? s;
-      records.push(toFacsimile(line, src.main ? t : s));
+      if (line.agentId !== null) records.push(toFacsimile(line, agentTurnId(a, line.agentId, line.raw, src.main ? t : null)));
+      else {
+        if (src.main) t = nextTurnId(line.raw, t);
+        records.push(toFacsimile(line, src.main ? t : null));
+      }
       return records.length < limit;
     });
-    if (records.length >= limit) return { records, next: { g, f, o, t, s } };
+    if (records.length >= limit) return { records, next: { g, f, o, t, a } };
     f++;
     o = 0;
-    s = null;
   }
   return { records, next: null };
 }

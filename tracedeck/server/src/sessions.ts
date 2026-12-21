@@ -19,17 +19,20 @@ import { FileTailer, readEdgeLines, readTailLines, type TailResult } from "./tai
 import { projectRootOf } from "./projects.js";
 import {
   buildIndex,
+  agentTurnId,
   decodeCursor,
   emptyIndex,
   encodeCursor,
   isPrompt,
   nextTurnId,
+  pastEnd,
   promptText,
   readFacsimilePage,
   indexGeneration,
   sourceGeneration,
   toFacsimile,
   transcriptSources,
+  type AgentTurns,
   type TranscriptIndex,
 } from "./transcript.js";
 import type { DashEvent, FacsimileAppend, FacsimilePage, ProjectInfo, SessionInfo, Sink, TurnInfo } from "./types.js";
@@ -76,6 +79,8 @@ interface SessionState {
   indexing?: Promise<TranscriptIndex> | undefined;
   /** Turn in force for live transcript lines (SSE `facsimile`). */
   liveTurn: string | null;
+  /** The same for each subagent's records. */
+  agentTurns: AgentTurns;
 }
 
 const TITLE_MAX = 120;
@@ -347,7 +352,7 @@ export class SessionRegistry extends EventEmitter {
     if (decoded === null) return null;
     const sources = await transcriptSources(sink, state.dir);
     const g = sourceGeneration(sources);
-    if (decoded !== undefined && decoded.g !== g) return "stale";
+    if (decoded !== undefined && (decoded.g !== g || pastEnd(sources, decoded))) return "stale";
     // A page is a sequential read from the cursor; it never waits for the
     // index, whose first build of a multi-GB session takes minutes over the
     // bind mount (151 s for 3.7 GB, integration smoke 2026-12-21). The index
@@ -356,7 +361,7 @@ export class SessionRegistry extends EventEmitter {
     this.transcriptIndex(sink, sessionId).catch((err: unknown) => {
       console.error(`[tracedeck] transcript index failed for ${sink} ${sessionId}:`, err);
     });
-    const page = await readFacsimilePage(sources, decoded ?? { g, f: 0, o: 0, t: null, s: null }, limit);
+    const page = await readFacsimilePage(sources, decoded ?? { g, f: 0, o: 0, t: null, a: [] }, limit);
     const ix = state.index;
     const total = ix !== null && indexGeneration(ix) === g ? ix.total : null;
     return { records: page.records, nextCursor: page.next === null ? null : encodeCursor(page.next), total };
@@ -606,6 +611,7 @@ export class SessionRegistry extends EventEmitter {
       gitBranch: null,
       index: null,
       liveTurn: null,
+      agentTurns: [],
     };
     this.sessions.set(k, state);
     // A session discovered by the boot scan is cold by definition: nothing is
@@ -843,14 +849,18 @@ export class SessionRegistry extends EventEmitter {
     const agentId = dashEvent.agent.id;
     // Replayed lines advance the turn too: a session loaded mid-turn must
     // stamp its next live record with the prompt it already holds.
-    if (isLine && agentId === null) state.liveTurn = nextTurnId(raw, state.liveTurn);
+    let turnId = state.liveTurn;
+    if (isLine) {
+      if (agentId === null) turnId = state.liveTurn = nextTurnId(raw, state.liveTurn);
+      else turnId = agentTurnId(state.agentTurns, agentId, raw, state.liveTurn);
+    }
     if (announced) return;
     this.emit("event", dashEvent);
     // A transcript line, live: the facsimile view appends it (S3).
     if (isLine) {
       const append: FacsimileAppend = {
         sinkSessionId: this.key(state.sink, state.sessionId),
-        records: [toFacsimile({ raw, agentId }, state.liveTurn)],
+        records: [toFacsimile({ raw, agentId }, turnId)],
       };
       this.emit("facsimile", append);
     }

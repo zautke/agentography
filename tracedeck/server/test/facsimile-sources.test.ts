@@ -169,6 +169,49 @@ describe("facsimile sources (Codex P2, PR #13)", () => {
     expect(seen.slice(4)).toEqual([["x1", "p1"], ["x2", "p1"], ["x3", "p1"], ["y1", null]]);
   });
 
+  it("keeps a tailed subagent on its own turn after the root moves on, in pages and live (Codex P2, PR #10)", async () => {
+    const env = (raw: Record<string, unknown>, seq: number, agent: string | null): string => JSON.stringify({ ...(JSON.parse(tail(raw, seq, T0 + seq * 1000)) as object), agent_id: agent }) + "\n";
+    const side = (uuid: string, kind: "user" | "assistant", promptId?: string) => ({ ...line(uuid, kind, T0, promptId), isSidechain: true });
+    mkdirSync(dir("bg"), { recursive: true });
+    const file = path.join(dir("bg"), "events.jsonl");
+    writeFileSync(file, [env(line("u1", "user", T0, "p1"), 1, null), env(side("x1", "user", "p1"), 2, "A"), env(line("u2", "user", T0, "p2"), 3, null), env(side("x2", "assistant"), 4, "A"), env(side("y1", "assistant"), 5, "B")].join(""));
+    const reg = new SessionRegistry(path.join(root, "tracecap"), path.join(root, "legacy-absent"), IDLE_MS);
+    await reg.start();
+    try {
+      const got: [string | null, string | null][] = [];
+      let cursor: string | null = null;
+      do {
+        const p = (await reg.facsimile("tracecap", "bg", cursor, 1)) as FacsimilePage;
+        got.push(...p.records.map((r): [string | null, string | null] => [r.uuid, r.turnId]));
+        cursor = p.nextCursor;
+      } while (cursor !== null);
+      expect(got).toEqual([["u1", "p1"], ["x1", "p1"], ["u2", "p2"], ["x2", "p1"], ["y1", "p2"]]);
+
+      await reg.fullHistory("tracecap", "bg");
+      const live: (string | null)[] = [];
+      reg.on("facsimile", (x: { records: { turnId: string | null }[] }) => live.push(...x.records.map((r) => r.turnId)));
+      appendFileSync(file, env(side("x3", "assistant"), 6, "A"));
+      (reg as unknown as { handleFileChanged: (s: string, i: string, f: string) => void }).handleFileChanged("tracecap", "bg", "events.jsonl");
+      await vi.waitFor(() => expect(live).toEqual(["p1"]));
+    } finally {
+      await reg.stop();
+    }
+  });
+
+  it("NEG: a cursor into a snapshot that was overwritten in place gets 409; an ordinary append keeps its cursor", async () => {
+    const page = (id: string, c: string) => get<FacsimilePage>(`/api/sessions/${id}/facsimile?limit=2&cursor=${encodeURIComponent(c)}`);
+    snapshot("resume");
+    const snap = await page("resume", "");
+    writeFileSync(path.join(dir("resume"), "raw", "transcript.jsonl"), JSON.stringify(FIRST[0]) + "\n"); // same inode, shorter
+    expect((await page("resume", snap.body.nextCursor as string)).status).toBe(409);
+
+    const live = await page("switch", "");
+    appendFileSync(path.join(dir("switch"), "events.jsonl"), tail(line("u3", "user", T0 + 5000, "p3"), 5, T0 + 5000));
+    expect((await page("switch", live.body.nextCursor as string)).body.records.map((r) => r.uuid)).toEqual(["u2", "a2"]);
+    writeFileSync(path.join(dir("switch"), "events.jsonl"), "{}\n"); // truncated in place
+    expect((await page("switch", live.body.nextCursor as string)).status).toBe(409);
+  });
+
   it("stamps the first live record after a load with the turn the replay ended in (Codex P2, PR #13)", async () => {
     await registry.fullHistory("tracecap", "switch"); // replays p1, p2 without emitting
     const seen: { uuid: string | null; turnId: string | null }[] = [];
