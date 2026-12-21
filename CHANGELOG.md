@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- tracedeck consolidation ui overhaul (`feat/tracedeck-consolidation-ui-overhaul`)
+  - 165 · [149a554](https://github.com/zautke/agentography/commit/149a55411a11b4326c037f7087dac0658c3f91a6) fix(server): serve the web UI from memory; per-agent turns; cursors notice rewritten files
+
 ## [0.8.3] - 2026-12-21
 
 ### Changed

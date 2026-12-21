@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -83,6 +83,34 @@ describe("transcript index", () => {
     indexLine(ix, { raw: prompt("p2", "Real prompt"), agentId: null }, true);
     expect(ix.turns.map((t) => t.turnId)).toEqual(["p1", "p2"]);
     expect(ix.firstPrompt).toBe("Real prompt");
+  });
+
+  it("starts over after a scan that failed midway, instead of counting its lines twice (Codex P2, PR #10)", async () => {
+    const d = mkdtempSync(path.join(tmpdir(), "tracedeck-ixfail-"));
+    try {
+      const file = path.join(d, "t.jsonl");
+      const row = (uuid: string, type: string) => JSON.stringify({ type, uuid, message: { role: type, content: type === "user" ? "hi" : [] } }) + "\n";
+      let failAt = 0;
+      let seen = 0;
+      const source = {
+        path: file, mustContain: null, main: true,
+        extract: (text: string) => {
+          if (++seen === failAt) throw Object.assign(new Error("EIO: i/o error, read"), { code: "EIO" });
+          return { raw: JSON.parse(text) as Record<string, unknown>, agentId: null };
+        },
+      };
+      writeFileSync(file, row("u1", "user") + row("a1", "assistant"));
+      const ix = await buildIndex(emptyIndex(), [source]);
+      appendFileSync(file, row("u2", "user") + row("a2", "assistant"));
+      seen = 0;
+      failAt = 2; // u2 is folded in, then the read fails
+      await expect(buildIndex(ix, [source])).rejects.toThrow("EIO");
+      failAt = 0;
+      const again = await buildIndex(ix, [source]);
+      expect([again.total, again.steps, again.turns.map((t) => t.turnId)]).toEqual([4, 2, ["u1", "u2"]]);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
   });
 
   it("round-trips a cursor; NEG: rejects negative offsets and junk", () => {

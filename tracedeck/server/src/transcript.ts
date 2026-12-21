@@ -381,14 +381,21 @@ export async function buildIndex(prev: TranscriptIndex, sources: TranscriptSourc
   });
   const ix = resumable ? prev : emptyIndex();
   ix.sourceIds = ids;
-  for (let i = 0; i < sources.length; i++) {
-    const src = sources[i] as TranscriptSource;
-    ix.offsets[i] = await scanLines(src.path, ix.offsets[i] ?? 0, (text) => {
-      if (src.mustContain !== null && !text.includes(src.mustContain)) return true;
-      const line = src.extract(text);
-      if (line) indexLine(ix, line, src.main);
-      return true;
-    });
+  try {
+    for (let i = 0; i < sources.length; i++) {
+      const src = sources[i] as TranscriptSource;
+      ix.offsets[i] = await scanLines(src.path, ix.offsets[i] ?? 0, (text) => {
+        if (src.mustContain !== null && !text.includes(src.mustContain)) return true;
+        const line = src.extract(text);
+        if (line) indexLine(ix, line, src.main);
+        return true;
+      });
+    }
+  } catch (err) {
+    // Lines read before the failure are already folded in, but their offset is
+    // lost: no source set matches this id, so the next build starts over.
+    ix.sourceIds = ["failed"];
+    throw err;
   }
   return ix;
 }
