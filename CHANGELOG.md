@@ -2,9 +2,13 @@
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-20
+
 ### Changed
 
 - Continuity set refreshed for the 2026-12-21 hand-off: agentography is the single source of truth for capture, TraceDeck and agent OTel work (kb consolidated into `projects/agentography/`); TraceDeck UI overhaul plan parked on owner decisions D1–D5 (`docs/continuity-2026-12-21-consolidation-handoff`)
+  - 110 · [26327e2](https://github.com/zautke/agentography/commit/26327e248e24e78e5c9d48982d86438fc85b6309) docs(changelog): task bullet for docs/continuity-2026-12-21-consolidation-handoff
+  - 111 · [2f4ea8d](https://github.com/zautke/agentography/commit/2f4ea8deb758a3f5d5b829120808b3aba65f2f9e) docs(continuity): refresh the six-file set for the 2026-12-21 hand-off
 
 ## [0.8.1] - 2026-12-20
 
@@ -92,5 +96,6 @@
 ### Removed
 - `TRACE_OTEL` from tracecap config.
 
-[Unreleased]: https://github.com/zautke/agentography/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/zautke/agentography/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/zautke/agentography/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/zautke/agentography/releases/tag/v0.8.1

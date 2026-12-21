@@ -62,7 +62,7 @@ Checkbox state. Supersede with dated notes; do not delete history.
         the open timeline row-overlap defect (TanStack issues #1133, #1423).
   - [ ] S7 first: handle chokidar `FSWatcher` and tailer `error` events (log, back off, retry), plus
         a negative test that injects a watcher error and asserts the process survives.
-- [ ] Version drift: `tracedeck/**/package.json` are `0.8.0` while CHANGELOG released `0.8.1`.
+- [x] Version drift: `tracedeck/**/package.json` were `0.8.0` while CHANGELOG released `0.8.1`; fixed in the 0.8.2 release commit.
 - [ ] kb consolidation: verify the three manifests, integrate into the hub, and act on the
       "Outside kb" lists (repo-side deprecation needs its own decision per repo).
 - [ ] Decide fate of zautke/trace-capture (ties to D3).

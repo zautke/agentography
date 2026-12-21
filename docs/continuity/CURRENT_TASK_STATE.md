@@ -11,12 +11,12 @@ off. In the kb this is done under `projects/agentography/`: notes are moved in, 
 notes carry a `⛔ DEPRECATED 2026-12-21 — SSoT is …` banner.
 
 ### Repo and production
-- `development` = **0.8.1** (PR #7 `feat/otel-content-capture-on`, merge `f3a8751`): content
-  capture is ON end to end (owner decision 2026-12-11).
-  - **Version drift:** the three `tracedeck/**/package.json` still say `0.8.0`. The next release
-    must bring them to the released version.
+- `development` = **0.8.2** (PR #9, this continuity refresh). The release commit also brought the
+  three `tracedeck/**/package.json` from a stale `0.8.0` to `0.8.2`.
+  - 0.8.1 (PR #7 `feat/otel-content-capture-on`, merge `f3a8751`) turned content capture ON end
+    to end (owner decision 2026-12-11).
   - `main` is not promoted.
-- Open PR: #9 (this continuity refresh).
+- No open PRs after #9.
 - adagio production, compose project `tracedeck` from `C:\Users\me\dev\agentography\tracedeck`:
   - `tracedeck-app` healthy;
   - `tracedeck-otel-gateway` and `tracedeck-otel-lgtm` up;
