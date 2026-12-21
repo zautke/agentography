@@ -5,6 +5,7 @@
 ### Changed
 
 - tracecap + TraceDeck consolidation and UI overhaul (R1–R5, owner answers D1–D5 of 2026-12-21): Project ▸ Session ▸ Turn ▸ Step navigation, a full-conversation facsimile, watcher error handling, one pnpm workspace with a shared schema, the dead stream plane deleted, and one canonical OTel GenAI semantic map in `packages/schema` (M1) (`feat/tracedeck-consolidation-ui-overhaul`)
+  - 114 · [620acce](https://github.com/zautke/agentography/commit/620acce40d60edd478d75e9c4635733392c2367d) docs(changelog): task bullet for feat/tracedeck-consolidation-ui-overhaul
 
 ## [0.8.2] - 2026-12-20
 

@@ -55,7 +55,10 @@ Checkbox state. Supersede with dated notes; do not delete history.
 - [x] 2026-12-08 0.6.0: continuity set adopted (this file).
 
 ## Open (2026-12-21) — supersedes nothing above; adds the overhaul
-- [ ] Owner decisions D1–D5 on the overhaul plan (CURRENT_TASK_STATE lists them with recommendations).
+- [x] 2026-12-21 Owner decisions D1–D5 answered (all recommendations approved; D1 adds M1).
+- [ ] M1: one canonical OTel GenAI semantic map in `packages/schema` (A: mirrored/equated with
+      semconv version + stability; B: custom with reason); golden-fixture test fails on any
+      unmapped emitted attribute; then deprecate every other mapping doc (kb + fintech-marketplace PR).
 - [ ] Execute plan workstreams S1–S7, W1–W7, C1–C5 (kb plan note), per D2's branching answer.
   - [ ] W1 first: `useVirtualizer` in `tracedeck/web/src/components/shared/Lane.tsx:56` has no `getItemKey`, and
         the 6000-event front trim at `tracedeck/web/src/stores/sessionStore.ts:179` (`MAX_EVENTS = 6000`, line 13) shifts indices. This is the root cause of

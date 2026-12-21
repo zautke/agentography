@@ -2,7 +2,7 @@
 
 Rewritten in place. A tabula-rasa agent starts here.
 
-## As of 2026-12-21T06:30Z
+## As of 2026-12-21T10:00Z (repo agent took ownership from the lead session at ~09:25Z)
 
 ### Mandate (owner, 2026-12-21)
 agentography is the **single source of truth** for capture (tracecap), viewing (TraceDeck) and
@@ -34,19 +34,25 @@ notes carry a `⛔ DEPRECATED 2026-12-21 — SSoT is …` banner.
 - R3: opening a conversation shows a sequential facsimile of the entire conversation.
 - R4: no useful functionality is removed.
 - R5: done within 2 days.
-- **Blocked on owner decisions D1–D5.** Do not start execution until they are answered.
-  - D1, hierarchy labels: Project ▸ Session ▸ Turn ▸ Step, where an OTel trace = one prompt
-    turn and the conversation = `session.id`. Recommended: keep these labels and show
-    "Conversation" as the Session's display name.
-  - D2: parallel sub-branches (server / web / consolidation) instead of the org's serial
-    default. Recommended: parallel, to meet R5.
-  - D3, every capture shows twice (legacy trace-capture + tracecap). Options: merge in the
-    display only (S5) or retire the legacy hook (needs ADR-capture-port parity). Recommended:
-    display-merge now, retire the hook after the parity check.
-  - D4: delete the dead stream plane (0 `eventstream.jsonl` vs 436 `events.jsonl`).
-    Recommended: delete.
-  - D5: rename `tracecap/` → `capture/`. It touches live hooks on both hosts. Recommended:
-    defer past the window.
+- **Owner ANSWERED D1–D5 on 2026-12-21** (kb plan note, section "Owner answers (2026-12-21)").
+  Do not ask again. The plan is unblocked and executing.
+  - D1 APPROVED: Project ▸ Session ▸ Turn ▸ Step, "Conversation" as the Session display name.
+    Added requirement **M1**: ONE canonical semantic map in `packages/schema`, holding
+    (A) every org attribute/span/event/metric mirrored from or equated to the OTel GenAI
+    semantic conventions (semconv version + stability) and (B) every custom attribute with a
+    reason. Semconv names verified against the current spec (web + Context7, version and date
+    cited). The golden-fixture test fails on any emitted attribute missing from the map. Then
+    every other mapping doc is deprecated (kb banner; fintech-marketplace pointer via its own PR).
+    Source inventory: kb `projects/agentography/research/otel-semantic-mapping-source-inventory-2026-12-21`.
+  - D2 APPROVED: parallel sub-branches (server, web, consolidation, plus M1). Agents are Sonnet
+    or Opus; Fable only with a stated, convincing argument.
+  - D3 APPROVED: merge legacy and tracecap rows in the display now (S5); retire the legacy hook
+    after the ADR-capture-port parity check.
+  - D4 APPROVED: delete the stream plane (C2).
+  - D5 APPROVED: defer renaming `tracecap/` past this window.
+- Task branch `feat/tracedeck-consolidation-ui-overhaul` off `development` (28c3347).
+  Sub-branches `feat/tracedeck-consolidation-ui-overhaul--{server,web,consolidation,m1}`,
+  worktrees under `.worktrees/`.
 
 ### kb consolidation (started 2026-12-21 ~06:00Z)
 - Three kb-curator agents searched all of master-kb (and the other kb projects) for
@@ -57,7 +63,7 @@ notes carry a `⛔ DEPRECATED 2026-12-21 — SSoT is …` banner.
   last step. Check the hub's Evolution log for whether it landed.
 
 ## Next action
-1. Get D1–D5 from the owner (one ask, all five).
+1. (Done 2026-12-21: D1–D5 answered.)
 2. Read the three consolidation manifests. Finish the hub integration if it is missing.
    Repo-side "blocked off" items listed under "Outside kb" (e.g. zautke/trace-capture) need
    their own decision.
