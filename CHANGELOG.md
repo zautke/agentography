@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- New project `agentography/` (agent UI), the landing zone for all OTel agent work, with fintech-marketplace brought in as a donor (`feat/agentography-landing-zone`)
+
 ## [0.8.3] - 2026-12-21
 
 ### Changed
