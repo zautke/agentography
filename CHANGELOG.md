@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-24
+
+### Fixed
+
+- The old viewer (`tracedeck/`) no longer hangs when more than 12 unloaded sessions are read at once: a session in use cannot be evicted, and sessions touched by a bulk sync load one at a time (INC-2026-12-018) (`fix/tracedeck-watcher-flood`)
+  - 172 · [0ae95e9](https://github.com/zautke/agentography/commit/0ae95e928ebe096e27731e40139834507ce57dc2) fix(server): stop cold sessions evicting each other in an endless reload
+  - 173 · [dc60042](https://github.com/zautke/agentography/commit/dc600423c43a46bdb87b6fbc7cdcfc0ebb1499cd) chore(tracedeck): package versions to 0.8.4
+
 ## [0.8.3] - 2026-12-21
 
 ### Changed
@@ -154,7 +162,8 @@
 ### Removed
 - `TRACE_OTEL` from tracecap config.
 
-[Unreleased]: https://github.com/zautke/agentography/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/zautke/agentography/compare/v0.8.4...HEAD
+[0.8.4]: https://github.com/zautke/agentography/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/zautke/agentography/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/zautke/agentography/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/zautke/agentography/releases/tag/v0.8.1
