@@ -516,4 +516,71 @@ describe("SessionRegistry — transient read failures (S7)", () => {
     expect(seen.length).toBe(1);
     expect((await registry.fullHistory("legacy", ID)).length).toBe(before + 1);
   });
+
+  // INC-2026-12-018: a bulk sync touched 1,575 cold sessions in one minute and
+  // every one was loaded at once, so the event loop served nothing.
+  it("reads cold sessions one at a time, newest change first, without delaying a hydrated one", async () => {
+    const ids = Array.from({ length: 40 }, (_, i) => `flood-${i}`);
+    const reg = registry as unknown as {
+      ensureSession: (s: string, r: string, i: string, announce: boolean) => void;
+      load: (state: { sessionId: string }, emit: boolean) => Promise<void>;
+    };
+    for (const id of ids) {
+      cpSync(FIXTURE, path.join(root, "legacy", id), { recursive: true });
+      reg.ensureSession("legacy", path.join(root, "legacy"), id, false);
+    }
+    await registry.fullHistory("tracecap", "live");
+    const load = reg.load.bind(registry);
+    const order: string[] = [];
+    let running = 0;
+    let most = 0;
+    reg.load = async (state, emit) => {
+      order.push(state.sessionId);
+      most = Math.max(most, ++running);
+      await load(state, emit).finally(() => running--);
+    };
+    const liveSeenAfterLoads: number[] = [];
+    registry.on("event", (e: { sessionId: string }) => {
+      if (e.sessionId === "live") liveSeenAfterLoads.push(order.length);
+    });
+    for (const id of ids) handleFileChanged("legacy", id, "events.jsonl");
+    appendFileSync(path.join(root, "tracecap", LIVE_EVENTS), line(4) + "\n");
+    handleFileChanged("tracecap", "live", "events.jsonl");
+    await vi.waitFor(() => expect(order.length).toBe(ids.length), 10_000);
+    expect(most).toBe(1);
+    // flood-0 started before the others were queued; then newest first.
+    expect(order).toEqual([ids[0], ...ids.slice(1).reverse()]);
+    expect(liveSeenAfterLoads).toEqual([1]);
+  });
+
+  // Small legacy files load without yielding, so the loads finish together.
+  it("answers concurrent reads of more cold sessions than the cache holds", async () => {
+    const ids = Array.from({ length: MAX_HYDRATED + 8 }, (_, i) => `small-${i}`);
+    for (const id of ids) {
+      cpSync(FIXTURE, path.join(root, "legacy", id), { recursive: true });
+      (registry as unknown as { ensureSession: (s: string, r: string, i: string, a: boolean) => void }).ensureSession("legacy", path.join(root, "legacy"), id, false);
+    }
+    const lengths = await Promise.all(ids.map(async (id) => (await registry.fullHistory("legacy", id)).length));
+    expect(new Set(lengths).size).toBe(1);
+    expect(lengths[0]).toBeGreaterThan(0);
+    expect(registry.hydratedSessionCount()).toBeLessThanOrEqual(MAX_HYDRATED);
+  });
+  it("streams the backlog of sessions that arrive in bulk, one load at a time", async () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `arrival-${i}`);
+    const reg = registry as unknown as { ensureSession: (s: string, r: string, i: string, announce: boolean) => void };
+    const perSession = (await registry.fullHistory("legacy", ID)).length;
+    const seen = new Map<string, number>();
+    registry.on("event", (e: { sessionId: string }) => seen.set(e.sessionId, (seen.get(e.sessionId) ?? 0) + 1));
+    for (const id of ids) {
+      cpSync(FIXTURE, path.join(root, "legacy", id), { recursive: true });
+      for (const f of ["events.jsonl", "control.jsonl"]) {
+        const file = path.join(root, "legacy", id, f);
+        writeFileSync(file, readFileSync(file, "utf8").replaceAll(ID, id));
+      }
+      reg.ensureSession("legacy", path.join(root, "legacy"), id, true);
+      handleFileChanged("legacy", id, "events.jsonl"); // the watcher's own event for the same file
+    }
+    await vi.waitFor(() => expect([...seen.keys()].sort()).toEqual([...ids].sort()), 10_000);
+    await vi.waitFor(() => expect([...seen.values()]).toEqual(ids.map(() => perSession)), 5_000);
+  });
 });

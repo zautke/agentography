@@ -66,6 +66,10 @@ interface SessionState {
    *  PR #8). Per session: a global flag let one session's load swallow every
    *  other session's live events. */
   replayThrough: { seq: number } | null;
+  /** Discovered live and not read yet: its first load streams the backlog. */
+  arriving: boolean;
+  /** Callers using, or waiting for, the history window; it is not evicted meanwhile. */
+  readers: number;
   /** The in-flight disk load, shared by every concurrent reader. */
   loading?: Promise<void> | undefined;
   title: string | null;
@@ -176,6 +180,9 @@ export class SessionRegistry extends EventEmitter {
   private idleTimer: NodeJS.Timeout | undefined;
   /** Pending backoff retries after transient fs errors, keyed by what they retry. */
   private retries = new Map<string, { delay: number; timer: NodeJS.Timeout | null }>();
+  /** Reads of cold sessions the watcher asked for, run one at a time. */
+  private coldReads = new Map<string, () => Promise<void>>();
+  private drainingColdReads = false;
 
   constructor(
     private readonly traceDir: string,
@@ -415,21 +422,31 @@ export class SessionRegistry extends EventEmitter {
   async getRawBySeq(sink: Sink, sessionId: string, seq: number): Promise<unknown> {
     const state = this.sessions.get(this.key(sink, sessionId));
     if (!state) return undefined;
-    return this.readWindow(state, () => state.seqIndex.get(seq));
+    return this.withWindow(state, () => state.seqIndex.get(seq));
   }
 
-  /** Runs `read` on a hydrated window. Another load can evict this session
-   *  between hydrate() resolving and this continuation running, so the check
-   *  and the read happen together, synchronously, and an evicted window is
-   *  loaded again (Codex P2, PR #8: 13 concurrent reads returned one empty
-   *  history). */
-  private async readWindow<T>(state: SessionState, read: () => T): Promise<T> {
-    for (;;) {
-      await this.hydrate(state);
-      if (state.hydrated) return read();
+  /** Runs `use` on a session's history window, loading it from disk first if
+   *  it is cold (released, or boot-indexed and never read). Concurrent callers
+   *  share one load. The session cannot be evicted until `use` has run: when
+   *  it could, more than MAX_HYDRATED concurrent loads evicted each other
+   *  before any caller resumed and reloaded forever, in microtasks, so the
+   *  event loop never turned again (INC-2026-12-018). */
+  private async withWindow<T>(state: SessionState, use: () => T): Promise<T> {
+    state.hydratedAt = ++this.hydrateClock;
+    state.readers++;
+    try {
+      if (!state.hydrated) {
+        state.loading ??= this.load(state, state.arriving).finally(() => {
+          state.loading = undefined;
+        });
+        await state.loading;
+      }
+      return use();
+    } finally {
+      state.readers--;
+      this.evictBeyondCap();
     }
   }
-
   /** Drops a session's history window and seq index. Metadata is retained, so
    *  listSessions() is unaffected and the session stays addressable. */
   private release(state: SessionState): void {
@@ -451,20 +468,6 @@ export class SessionRegistry extends EventEmitter {
     }
   }
 
-  /** Ensures a released (or boot-indexed, never-read) session holds its
-   *  history window, loading it from disk if needed. Concurrent callers share
-   *  one load. Loops in case the window was evicted again before this caller
-   *  resumed. */
-  private async hydrate(state: SessionState): Promise<void> {
-    state.hydratedAt = ++this.hydrateClock;
-    while (!state.hydrated) {
-      state.loading ??= this.load(state, false).finally(() => {
-        state.loading = undefined;
-      });
-      await state.loading;
-    }
-  }
-
   /** Fills a session's history window from disk without holding the event
    *  loop. tracecap events.jsonl is read backward to its last MAX_EVENTS lines
    *  (the ring would keep only those anyway) and its tailer resumes at the
@@ -479,6 +482,7 @@ export class SessionRegistry extends EventEmitter {
    *  streamed to clients now. */
   private async load(state: SessionState, emit: boolean): Promise<void> {
     state.replayThrough = emit ? null : { seq: state.lastSeq };
+    state.arriving = false;
     try {
       if (state.sink === "tracecap") {
         const eventsPath = path.join(state.dir, "events.jsonl");
@@ -508,26 +512,23 @@ export class SessionRegistry extends EventEmitter {
       throw err;
     } finally {
       state.replayThrough = null;
+      if (emit) this.emit("session-list-changed");
     }
-    this.evictBeyondCap(state);
   }
 
   /** Keeps at most MAX_HYDRATED sessions holding history, releasing the
-   *  least-recently-hydrated first. `keep` is never evicted -- it is the
-   *  session the caller is about to read. */
-  private evictBeyondCap(keep: SessionState): void {
-    const hydrated = [...this.sessions.values()]
-      .filter((s) => s.hydrated && s !== keep)
-      .sort((a, b) => a.hydratedAt - b.hydratedAt);
-    // +1 for `keep`, which is never a candidate.
-    let over = hydrated.length + 1 - MAX_HYDRATED;
-    for (const s of hydrated) {
-      if (over <= 0) break;
-      this.release(s);
-      over--;
-    }
+   *  least-recently-used first. A session in use is never evicted, so the cap
+   *  can be exceeded until its readers are done. */
+  private evictBeyondCap(): void {
+    const hydrated = [...this.sessions.values()].filter((s) => s.hydrated);
+    const over = hydrated.length - MAX_HYDRATED;
+    if (over <= 0) return;
+    hydrated
+      .filter((s) => s.readers === 0)
+      .sort((a, b) => a.hydratedAt - b.hydratedAt)
+      .slice(0, over)
+      .forEach((s) => this.release(s));
   }
-
   /** History entries with seq > since, for a client's replay/catch-up cursor. */
   async historySince(sink: Sink, sessionId: string, since: number): Promise<DashEvent[]> {
     const state = this.sessions.get(this.key(sink, sessionId));
@@ -536,13 +537,13 @@ export class SessionRegistry extends EventEmitter {
     // session, not reading it -- the scoped-stream case for every session the
     // client is NOT viewing. Answer from metadata without paying a hydrate.
     if (since >= state.lastSeq) return [];
-    return this.readWindow(state, () => state.history.filter((e) => e.seq > since));
+    return this.withWindow(state, () => state.history.filter((e) => e.seq > since));
   }
 
   async fullHistory(sink: Sink, sessionId: string): Promise<DashEvent[]> {
     const state = this.sessions.get(this.key(sink, sessionId));
     if (!state) return [];
-    return this.readWindow(state, () => [...state.history]);
+    return this.withWindow(state, () => [...state.history]);
   }
 
   private key(sink: Sink, sessionId: string): string {
@@ -604,6 +605,8 @@ export class SessionRegistry extends EventEmitter {
       hydrated: false,
       hydratedAt: ++this.hydrateClock,
       replayThrough: null,
+      arriving: false,
+      readers: 0,
       title: null,
       titleIsPrompt: false,
       slug: null,
@@ -632,12 +635,8 @@ export class SessionRegistry extends EventEmitter {
     // the same bounded, yielding load as a re-read; metadata comes from the
     // file edges first, as the tail window does not hold the session's start.
     this.indexMetadata(state);
-    state.loading = this.load(state, true)
-      .catch((err: unknown) => console.error(`[tracedeck] load failed for ${sink} ${sessionId}:`, err))
-      .finally(() => {
-        state.loading = undefined;
-        this.emit("session-list-changed");
-      });
+    state.arriving = true;
+    this.handleFileChanged(sink, sessionId, "events.jsonl");
     this.emit("session-list-changed");
   }
 
@@ -736,15 +735,41 @@ export class SessionRegistry extends EventEmitter {
     // INC-2026-12-013) is retried with backoff: the tailer cursor did not
     // move, so the retry delivers the same bytes even if the file stops changing.
     const retryKey = `poll:${this.key(sink, sessionId)}`;
-    this.hydrate(state)
-      .then(() => {
+    const read = (): Promise<void> =>
+      this.withWindow(state, () => {
         this.pollSession(state);
         this.retrySucceeded(retryKey);
       })
-      .catch((err: unknown) => {
-        console.error(`[tracedeck] poll failed for ${sink} ${sessionId}:`, err);
-        if (isTransientFsError(err)) this.retryLater(retryKey, () => this.handleFileChanged(sink, sessionId, fileName));
-      });
+        .catch((err: unknown) => {
+          console.error(`[tracedeck] poll failed for ${sink} ${sessionId}:`, err);
+          if (isTransientFsError(err)) this.retryLater(retryKey, () => this.handleFileChanged(sink, sessionId, fileName));
+        });
+    if (state.hydrated || state.loading) void read();
+    else this.queueColdRead(this.key(sink, sessionId), read);
+  }
+
+  /** Runs cold reads one at a time, most recently changed first. A bulk sync
+   *  touches thousands of old files at once; loading them all concurrently put
+   *  one slice of every load into each event-loop turn, and no request was
+   *  served for minutes (INC-2026-12-018). Newest first keeps a session that is
+   *  being written now ahead of the backlog. */
+  private queueColdRead(key: string, read: () => Promise<void>): void {
+    this.coldReads.delete(key); // re-insert: Map order is the change order
+    this.coldReads.set(key, read);
+    if (!this.drainingColdReads) void this.drainColdReads();
+  }
+
+  private async drainColdReads(): Promise<void> {
+    this.drainingColdReads = true;
+    while (!this.stopped) {
+      const newest = [...this.coldReads.keys()].at(-1);
+      if (newest === undefined) break;
+      const read = this.coldReads.get(newest);
+      this.coldReads.delete(newest);
+      await read?.();
+      await nextTurn();
+    }
+    this.drainingColdReads = false;
   }
 
   /** Runs `fn` after a backoff that doubles with each consecutive failure of
