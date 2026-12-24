@@ -5,6 +5,7 @@
 ### Fixed
 
 - The old viewer (`tracedeck/`) no longer hangs when more than 12 unloaded sessions are read at once: a session in use cannot be evicted, and sessions touched by a bulk sync load one at a time (INC-2026-12-018) (`fix/tracedeck-watcher-flood`)
+  - 172 · [0ae95e9](https://github.com/zautke/agentography/commit/0ae95e928ebe096e27731e40139834507ce57dc2) fix(server): stop cold sessions evicting each other in an endless reload
 
 ## [0.8.3] - 2026-12-21
 
